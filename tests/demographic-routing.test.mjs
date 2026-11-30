@@ -510,6 +510,9 @@ test("home lists only active public studies without displaying dates and loads c
   assert.doesNotMatch(html, /study-1|Description for study 1/);
   assert.doesNotMatch(html, /dateTime=|Start:|End:|UTC/);
   assert.deepEqual([...html.matchAll(/href="(\/study\/\d+)"/g)].map((match) => match[1]), ["/study/1", "/study/5"]);
+  assert.ok(html.indexOf("About this study") > html.indexOf('href="/study/1"'));
+  assert.match(html, /Frequently asked questions/);
+  assert.match(html, /name="question"/);
   assert.equal(scenario.studyLoads, 1);
   assert.deepEqual(scenario.captionLoads, [], "captions only load after choosing a study");
 

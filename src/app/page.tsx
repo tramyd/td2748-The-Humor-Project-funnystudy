@@ -177,81 +177,77 @@ export default async function Home({
                 </p>
               )}
             </section>
-            {!activeStudyIdentities.length ? (
-              <>
-                <section
-                  aria-labelledby="study-purpose-heading"
-                  className="glass-panel rounded-2xl p-6 sm:p-8"
-                >
-                  <h2 id="study-purpose-heading" className="text-xl font-bold sm:text-2xl">
-                    About this study
-                  </h2>
-                  <p className="mt-3 leading-7 text-[var(--muted)]">
-                    Humor Study is part of academic research at Columbia University.
-                    Participants view image-and-caption pairs and mark captions they
-                    find funny. The goal is to learn more about how people respond to
-                    humor; after completing a study, you can review a summary of your
-                    activity.
+            <section
+              aria-labelledby="study-purpose-heading"
+              className="glass-panel rounded-2xl p-6 sm:p-8"
+            >
+              <h2 id="study-purpose-heading" className="text-xl font-bold sm:text-2xl">
+                About this study
+              </h2>
+              <p className="mt-3 leading-7 text-[var(--muted)]">
+                Humor Study is part of academic research at Columbia University.
+                Participants view image-and-caption pairs and mark captions they
+                find funny. The goal is to learn more about how people respond to
+                humor; after completing a study, you can review a summary of your
+                activity.
+              </p>
+              <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
+                Participation is voluntary. This overview is not a research
+                consent form. See the{" "}
+                <Link href="/terms" className="underline underline-offset-2">
+                  Terms of Use
+                </Link>{" "}
+                and{" "}
+                <Link href="/privacy" className="underline underline-offset-2">
+                  Privacy Policy
+                </Link>{" "}
+                for more information.
+              </p>
+            </section>
+            <section
+              aria-labelledby="study-faq-heading"
+              className="glass-panel rounded-2xl p-6 sm:p-8"
+            >
+              <h2 id="study-faq-heading" className="text-xl font-bold sm:text-2xl">
+                Frequently asked questions
+              </h2>
+              <div className="mt-4 space-y-3">
+                <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
+                  <summary className="cursor-pointer font-semibold">
+                    How do I take part in a study?
+                  </summary>
+                  <p className="mt-3 leading-6 text-[var(--muted)]">
+                    Public studies appear here with their availability status.
+                    Open an active study to review captions and like the ones you find funny.
                   </p>
-                  <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
-                    Participation is voluntary. This overview is not a research
-                    consent form. See the{" "}
-                    <Link href="/terms" className="underline underline-offset-2">
-                      Terms of Use
-                    </Link>{" "}
-                    and{" "}
-                    <Link href="/privacy" className="underline underline-offset-2">
-                      Privacy Policy
-                    </Link>{" "}
-                    for more information.
+                </details>
+                <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
+                  <summary className="cursor-pointer font-semibold">
+                    Can I revisit a completed study?
+                  </summary>
+                  <p className="mt-3 leading-6 text-[var(--muted)]">
+                    Yes. Select a completed study to reopen its saved summary.
+                    Repeat versions of some studies may appear separately in this list.
                   </p>
-                </section>
-                <section
-                  aria-labelledby="study-faq-heading"
-                  className="glass-panel rounded-2xl p-6 sm:p-8"
-                >
-                  <h2 id="study-faq-heading" className="text-xl font-bold sm:text-2xl">
-                    Frequently asked questions
-                  </h2>
-                  <div className="mt-4 space-y-3">
-                    <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
-                      <summary className="cursor-pointer font-semibold">
-                        How do I take part in a study?
-                      </summary>
-                      <p className="mt-3 leading-6 text-[var(--muted)]">
-                        Public studies appear here with their availability status.
-                        Open an active study to review captions and like the ones you find funny.
-                      </p>
-                    </details>
-                    <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
-                      <summary className="cursor-pointer font-semibold">
-                        Can I revisit a completed study?
-                      </summary>
-                      <p className="mt-3 leading-6 text-[var(--muted)]">
-                        Yes. Select a completed study to reopen its saved summary.
-                        Repeat versions of some studies may appear separately in this list.
-                      </p>
-                    </details>
-                    <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
-                      <summary className="cursor-pointer font-semibold">
-                        How can I ask another question?
-                      </summary>
-                      <p className="mt-3 leading-6 text-[var(--muted)]">
-                        Write your question below. We&apos;ll prepare an email for you
-                        to review and send.
-                      </p>
-                    </details>
-                  </div>
-                  <div className="mt-6 border-t border-[var(--panel-border)] pt-6">
-                    <h3 className="text-lg font-semibold">Still have a question?</h3>
-                    <p className="mt-2 mb-4 text-sm leading-6 text-[var(--muted)]">
-                      Send a question to the study team.
-                    </p>
-                    <StudyQuestionForm userEmail={user.email} />
-                  </div>
-                </section>
-              </>
-            ) : null}
+                </details>
+                <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
+                  <summary className="cursor-pointer font-semibold">
+                    How can I ask another question?
+                  </summary>
+                  <p className="mt-3 leading-6 text-[var(--muted)]">
+                    Write your question below. We&apos;ll prepare an email for you
+                    to review and send.
+                  </p>
+                </details>
+              </div>
+              <div className="mt-6 border-t border-[var(--panel-border)] pt-6">
+                <h3 className="text-lg font-semibold">Still have a question?</h3>
+                <p className="mt-2 mb-4 text-sm leading-6 text-[var(--muted)]">
+                  Send a question to the study team.
+                </p>
+                <StudyQuestionForm userEmail={user.email} />
+              </div>
+            </section>
           </div>
         )}
       </main>
