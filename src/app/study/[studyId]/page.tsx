@@ -130,6 +130,7 @@ export default async function NumericStudyPage({
 
   const captionsForVote: CaptionForVote[] = initialCaptions.map((caption) => ({
     id: caption.id,
+    isDisliked: caption.is_disliked,
     isLiked: caption.is_liked,
     isSaved: caption.is_saved,
     content: caption.content,

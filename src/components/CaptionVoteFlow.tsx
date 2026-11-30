@@ -2,13 +2,13 @@
 
 import { HeartIcon as HeartOutlineIcon } from "@heroicons/react/24/outline";
 import { HeartIcon as HeartSolidIcon } from "@heroicons/react/24/solid";
+import { HandThumbDownIcon as HandThumbDownOutlineIcon } from "@heroicons/react/24/outline";
+import { HandThumbDownIcon as HandThumbDownSolidIcon } from "@heroicons/react/24/solid";
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
 import { endStudy, startStudy } from "@/app/study/actions";
@@ -19,11 +19,11 @@ import { STUDY_CAPTION_BATCH_SIZE } from "@/lib/study-caption-order";
 
 import {
   loadMoreCaptionVoteCaptions,
-  removeCaptionVote,
   saveCaptionNavigationEvent,
   saveCaptionVote,
 } from "@/app/actions";
 import {
+  DISLIKE_VOTE_VALUE,
   HEART_VOTE_VALUE,
   type VoteInputMethod,
 } from "@/lib/caption-votes";
@@ -32,6 +32,7 @@ import { SwipeVoteCard } from "./SwipeVoteCard";
 
 export type CaptionForVote = {
   id: string;
+  isDisliked: boolean;
   isLiked: boolean;
   isSaved: boolean;
   content: string | null;
@@ -47,117 +48,6 @@ const VOTE_BAR_PROGRESS_GUTTER_PX = 22;
 const TOUCH_NAVIGATION_THRESHOLD_PX = 52;
 const WHEEL_NAVIGATION_THRESHOLD_PX = 32;
 const WHEEL_GESTURE_IDLE_MS = 110;
-const HEART_BURST_CLEAR_MS = 980;
-const HEART_BURST_PARTICLES = [
-  {
-    x: -76,
-    y: -22,
-    delayMs: 0,
-    sizePx: 8,
-    durationMs: 720,
-    rotateDeg: -14,
-    stretch: 2.8,
-  },
-  {
-    x: -64,
-    y: -54,
-    delayMs: 18,
-    sizePx: 7,
-    durationMs: 760,
-    rotateDeg: -34,
-    stretch: 2.4,
-  },
-  {
-    x: -44,
-    y: -86,
-    delayMs: 0,
-    sizePx: 7,
-    durationMs: 780,
-    rotateDeg: -70,
-    stretch: 2.9,
-  },
-  {
-    x: -12,
-    y: -102,
-    delayMs: 36,
-    sizePx: 8,
-    durationMs: 820,
-    rotateDeg: -88,
-    stretch: 3.2,
-  },
-  {
-    x: 24,
-    y: -84,
-    delayMs: 28,
-    sizePx: 6,
-    durationMs: 700,
-    rotateDeg: -58,
-    stretch: 2.2,
-  },
-  {
-    x: 38,
-    y: -56,
-    delayMs: 56,
-    sizePx: 5,
-    durationMs: 640,
-    rotateDeg: -28,
-    stretch: 1.9,
-  },
-  {
-    x: -88,
-    y: 4,
-    delayMs: 42,
-    sizePx: 7,
-    durationMs: 700,
-    rotateDeg: 0,
-    stretch: 2.7,
-  },
-  {
-    x: -74,
-    y: 34,
-    delayMs: 84,
-    sizePx: 6,
-    durationMs: 660,
-    rotateDeg: 22,
-    stretch: 2.2,
-  },
-  {
-    x: -46,
-    y: 56,
-    delayMs: 110,
-    sizePx: 6,
-    durationMs: 620,
-    rotateDeg: 48,
-    stretch: 2.1,
-  },
-  {
-    x: -14,
-    y: 68,
-    delayMs: 120,
-    sizePx: 5,
-    durationMs: 580,
-    rotateDeg: 78,
-    stretch: 1.8,
-  },
-  {
-    x: 16,
-    y: 34,
-    delayMs: 96,
-    sizePx: 4,
-    durationMs: 540,
-    rotateDeg: 54,
-    stretch: 1.6,
-  },
-  {
-    x: 28,
-    y: 2,
-    delayMs: 70,
-    sizePx: 4,
-    durationMs: 500,
-    rotateDeg: 12,
-    stretch: 1.5,
-  },
-] as const;
 
 type VoteEventDetails = {
   clientEventId: string;
@@ -181,11 +71,8 @@ type TouchGestureState = {
   lastY: number;
 };
 
-type VoteStatus = "removing" | "saving" | "saved";
-type HeartBurstState = {
-  token: number;
-  voteKey: string | null;
-};
+type VoteChoice = typeof HEART_VOTE_VALUE | typeof DISLIKE_VOTE_VALUE;
+type VoteStatus = "saving";
 type SessionStudyStatsState = {
   likedCaptionTimeMsByKey: Record<string, number>;
   navigationTimeMsByKey: Record<string, number>;
@@ -217,7 +104,6 @@ function getMedianValue(values: number[]) {
     (sortedValues[middleIndex - 1] + sortedValues[middleIndex]) / 2
   );
 }
-
 function summarizeCompletionStats(
   sessionStudyStats: SessionStudyStatsState,
   viewedCountFloor = 0
@@ -309,16 +195,14 @@ function getCaptionVoteKey(caption: CaptionForVote | undefined) {
   return `caption:${caption.id}`;
 }
 
-function createPersistedVoteStatusLookup(captions: readonly CaptionForVote[]) {
-  return captions.reduce<Record<string, VoteStatus>>((lookup, caption) => {
-    if (!caption.isLiked) {
-      return lookup;
-    }
-
+function createPersistedVoteChoiceLookup(captions: readonly CaptionForVote[]) {
+  return captions.reduce<Record<string, VoteChoice>>((lookup, caption) => {
     const voteKey = getCaptionVoteKey(caption);
 
-    if (voteKey) {
-      lookup[voteKey] = "saved";
+    if (voteKey && caption.isLiked) {
+      lookup[voteKey] = HEART_VOTE_VALUE;
+    } else if (voteKey && caption.isDisliked) {
+      lookup[voteKey] = DISLIKE_VOTE_VALUE;
     }
 
     return lookup;
@@ -414,16 +298,14 @@ export function CaptionVoteFlow({
     useState<CaptionFlipDirection>("forward");
   const [isWheelNavigationOverlayVisible, setIsWheelNavigationOverlayVisible] =
     useState(false);
-  const [heartBurst, setHeartBurst] = useState<HeartBurstState>({
-    token: 0,
-    voteKey: null,
-  });
   const [isCompletionPageVisible, setIsCompletionPageVisible] = useState(false);
+  const [isWaitingForAutoAdvance, setIsWaitingForAutoAdvance] = useState(false);
   const [sessionStudyStats, setSessionStudyStats] =
     useState<SessionStudyStatsState>(() => createEmptySessionStudyStats());
-  const [voteStatuses, setVoteStatuses] = useState<Record<string, VoteStatus>>(
-    () => createPersistedVoteStatusLookup(captions)
+  const [voteChoices, setVoteChoices] = useState<Record<string, VoteChoice>>(
+    () => createPersistedVoteChoiceLookup(captions)
   );
+  const [voteStatuses, setVoteStatuses] = useState<Record<string, VoteStatus>>({});
   const activeVoteTimeMs = useRef(0);
   const activeVoteStartedAtMs = useRef<number | null>(
     isCaptionTimerActive() ? getNowMs() : null
@@ -450,8 +332,8 @@ export function CaptionVoteFlow({
     isLocked: false,
     lastEventTimeMs: 0,
   });
-  const heartBurstTimeoutIdRef = useRef<number | null>(null);
   const requestedCaptionOffsetsRef = useRef<Set<number>>(new Set());
+  const pendingAutoAdvanceVoteKeyRef = useRef<string | null>(null);
   const wheelNavigationOverlayTimeoutIdRef = useRef<number | null>(null);
   const wheelNavigationOverlayVisibleRef = useRef(false);
 
@@ -479,7 +361,8 @@ export function CaptionVoteFlow({
 
   useEffect(() => {
     setQueue(captions);
-    setVoteStatuses(createPersistedVoteStatusLookup(captions));
+    setVoteChoices(createPersistedVoteChoiceLookup(captions));
+    setVoteStatuses({});
     setIsCompletionPageVisible(false);
     setNextCaptionOffset(initialNextOffset);
     requestedCaptionOffsetsRef.current.clear();
@@ -491,9 +374,6 @@ export function CaptionVoteFlow({
         window.clearTimeout(wheelNavigationOverlayTimeoutIdRef.current);
       }
 
-      if (heartBurstTimeoutIdRef.current !== null) {
-        window.clearTimeout(heartBurstTimeoutIdRef.current);
-      }
     };
   }, []);
 
@@ -557,11 +437,9 @@ export function CaptionVoteFlow({
   const currentVoteKey = getCaptionVoteKey(current);
   const currentVoteStatus = currentVoteKey ? voteStatuses[currentVoteKey] : null;
   const isCurrentVoteSaving = currentVoteStatus === "saving";
-  const isCurrentVoteRemoving = currentVoteStatus === "removing";
-  const hasCurrentSavedVote =
-    currentVoteStatus === "saved" ||
-    currentVoteStatus === "saving" ||
-    currentVoteStatus === "removing";
+  const currentVoteChoice = currentVoteKey
+    ? voteChoices[currentVoteKey] ?? null
+    : null;
   const isShowingCompletionPage =
     !isStartPageVisible && (queue.length === 0 || isCompletionPageVisible);
   const shouldShowInlineCaptionActions = Boolean(current?.imageSrc);
@@ -643,7 +521,12 @@ export function CaptionVoteFlow({
   }, []);
 
   const syncVoteTimer = useCallback(() => {
-    if (isStartPageVisible || currentVoteStatus || isShowingCompletionPage) {
+    if (
+      isStartPageVisible ||
+      currentVoteStatus ||
+      isWaitingForAutoAdvance ||
+      isShowingCompletionPage
+    ) {
       pauseVoteTimer();
       return;
     }
@@ -658,6 +541,7 @@ export function CaptionVoteFlow({
     isStartPageVisible,
     isShowingCompletionPage,
     currentVoteStatus,
+    isWaitingForAutoAdvance,
     pauseVoteTimer,
     resumeVoteTimer,
   ]);
@@ -776,33 +660,6 @@ export function CaptionVoteFlow({
     []
   );
 
-  const triggerHeartBurst = useCallback((voteKey: string | null) => {
-    if (!voteKey) {
-      return;
-    }
-
-    setHeartBurst((previousBurst) => ({
-      token: previousBurst.token + 1,
-      voteKey,
-    }));
-
-    if (heartBurstTimeoutIdRef.current !== null) {
-      window.clearTimeout(heartBurstTimeoutIdRef.current);
-    }
-
-    heartBurstTimeoutIdRef.current = window.setTimeout(() => {
-      setHeartBurst((previousBurst) =>
-        previousBurst.voteKey === voteKey
-          ? {
-              ...previousBurst,
-              voteKey: null,
-            }
-          : previousBurst
-      );
-      heartBurstTimeoutIdRef.current = null;
-    }, HEART_BURST_CLEAR_MS);
-  }, []);
-
   const appendCaptionBatch = useCallback((incomingCaptions: CaptionForVote[]) => {
     if (!incomingCaptions.length) {
       return;
@@ -834,22 +691,22 @@ export function CaptionVoteFlow({
     });
 
     if (appendedCaptions.length) {
-      setVoteStatuses((previousVoteStatuses) => {
-        const nextVoteStatuses = { ...previousVoteStatuses };
+      setVoteChoices((previousVoteChoices) => {
+        const nextVoteChoices = { ...previousVoteChoices };
 
         appendedCaptions.forEach((caption) => {
-          if (!caption.isLiked) {
-            return;
-          }
-
           const voteKey = getCaptionVoteKey(caption);
 
           if (voteKey) {
-            nextVoteStatuses[voteKey] = "saved";
+            if (caption.isLiked) {
+              nextVoteChoices[voteKey] = HEART_VOTE_VALUE;
+            } else if (caption.isDisliked) {
+              nextVoteChoices[voteKey] = DISLIKE_VOTE_VALUE;
+            }
           }
         });
 
-        return nextVoteStatuses;
+        return nextVoteChoices;
       });
     }
   }, []);
@@ -1020,7 +877,11 @@ export function CaptionVoteFlow({
 
   const navigateToRelativeCaption = useCallback(
     (offset: -1 | 1, inputMethod: VoteInputMethod) => {
-      if (participationPendingRef.current || participation?.ended_at) return false;
+      if (
+        participationPendingRef.current ||
+        participation?.ended_at ||
+        currentVoteStatus === "saving"
+      ) return false;
       if (isStartPageVisible) {
         if (offset === 1 && current) {
           void handleStartStudy();
@@ -1093,6 +954,7 @@ export function CaptionVoteFlow({
       pauseVoteTimer,
       queue.length,
       saveForwardNavigationTelemetry,
+      currentVoteStatus,
     ]
   );
 
@@ -1280,56 +1142,8 @@ export function CaptionVoteFlow({
     [navigateToRelativeCaption]
   );
 
-  const handleHeartVote = useCallback(() => {
+  const handleCaptionVote = useCallback((value: VoteChoice) => {
     if (participationPendingRef.current || !current || !currentVoteKey) {
-      return;
-    }
-
-    if (currentVoteStatus === "saved") {
-      const voteTarget = current;
-
-      setPendingCount((count) => count + 1);
-      setError(null);
-      setVoteStatus(currentVoteKey, "removing");
-
-      removeCaptionVote({
-        captionId: voteTarget.id,
-        studyCaptionMappingId: voteTarget.studyCaptionMappingId,
-      })
-        .then((result) => {
-          if (!result?.success) {
-            setVoteStatus(currentVoteKey, "saved");
-            setError(
-              result?.error ?? "We couldn't remove your vote. Please try again."
-            );
-            return;
-          }
-
-          setVoteStatus(currentVoteKey, null);
-          setSessionStudyStats((previousStats) => {
-            const nextLikedCaptionTimeMsByKey = {
-              ...previousStats.likedCaptionTimeMsByKey,
-            };
-
-            delete nextLikedCaptionTimeMsByKey[currentVoteKey];
-
-            return {
-              likedCaptionTimeMsByKey: nextLikedCaptionTimeMsByKey,
-              navigationTimeMsByKey: previousStats.navigationTimeMsByKey,
-              viewedCaptionKeys: previousStats.viewedCaptionKeys,
-            };
-          });
-          resetVoteTimer();
-        })
-        .catch((err) => {
-          console.error("[CaptionVoteFlow] remove vote failed", err);
-          setVoteStatus(currentVoteKey, "saved");
-          setError("We couldn't remove your vote. Please try again.");
-        })
-        .finally(() => {
-          setPendingCount((count) => Math.max(0, count - 1));
-        });
-
       return;
     }
 
@@ -1345,7 +1159,6 @@ export function CaptionVoteFlow({
 
     pauseVoteTimer();
     setVoteStatus(currentVoteKey, "saving");
-    triggerHeartBurst(currentVoteKey);
 
     saveCaptionVote({
       captionId: voteTarget.id,
@@ -1354,7 +1167,7 @@ export function CaptionVoteFlow({
       sessionId: eventDetails.sessionId,
       studyCaptionMappingId: voteTarget.studyCaptionMappingId,
       timeToVoteMs: eventDetails.timeToVoteMs,
-      value: HEART_VOTE_VALUE,
+      value,
     })
       .then((result) => {
         if (!result?.success) {
@@ -1364,18 +1177,39 @@ export function CaptionVoteFlow({
           return;
         }
 
-        setVoteStatus(currentVoteKey, "saved");
-        setSessionStudyStats((previousStats) => ({
-          likedCaptionTimeMsByKey: {
-            ...previousStats.likedCaptionTimeMsByKey,
-            [currentVoteKey]: eventDetails.timeToVoteMs,
-          },
-          navigationTimeMsByKey: previousStats.navigationTimeMsByKey,
-          viewedCaptionKeys: {
-            ...previousStats.viewedCaptionKeys,
-            [currentVoteKey]: true,
-          },
+        setVoteStatus(currentVoteKey, null);
+        setVoteChoices((previousChoices) => ({
+          ...previousChoices,
+          [currentVoteKey]: value,
         }));
+        setSessionStudyStats((previousStats) => {
+          const nextLikedCaptionTimeMsByKey = {
+            ...previousStats.likedCaptionTimeMsByKey,
+          };
+
+          if (value === HEART_VOTE_VALUE) {
+            nextLikedCaptionTimeMsByKey[currentVoteKey] =
+              eventDetails.timeToVoteMs;
+          } else {
+            delete nextLikedCaptionTimeMsByKey[currentVoteKey];
+          }
+
+          return {
+            likedCaptionTimeMsByKey: nextLikedCaptionTimeMsByKey,
+            navigationTimeMsByKey: previousStats.navigationTimeMsByKey,
+            viewedCaptionKeys: {
+              ...previousStats.viewedCaptionKeys,
+              [currentVoteKey]: true,
+            },
+          };
+        });
+
+        pendingAutoAdvanceVoteKeyRef.current = currentVoteKey;
+        setIsWaitingForAutoAdvance(true);
+        if (navigateToRelativeCaption(1, "button")) {
+          pendingAutoAdvanceVoteKeyRef.current = null;
+          setIsWaitingForAutoAdvance(false);
+        }
       })
       .catch((err) => {
         console.error("[CaptionVoteFlow] save vote failed", err);
@@ -1391,25 +1225,39 @@ export function CaptionVoteFlow({
     current,
     currentVoteKey,
     currentVoteStatus,
+    navigateToRelativeCaption,
     pauseVoteTimer,
-    resetVoteTimer,
     resumeVoteTimer,
     setVoteStatus,
-    triggerHeartBurst,
   ]);
 
-  const handleCardDoubleTapHeart = useCallback(() => {
-    if (
-      !current ||
-      !currentVoteKey ||
-      currentVoteStatus === "saving" ||
-      currentVoteStatus === "removing"
-    ) {
+  useEffect(() => {
+    const pendingVoteKey = pendingAutoAdvanceVoteKeyRef.current;
+    if (!pendingVoteKey) {
       return;
     }
 
-    handleHeartVote();
-  }, [current, currentVoteKey, currentVoteStatus, handleHeartVote]);
+    if (currentVoteKey !== pendingVoteKey) {
+      pendingAutoAdvanceVoteKeyRef.current = null;
+      setIsWaitingForAutoAdvance(false);
+      return;
+    }
+
+    if (
+      currentIndexRef.current < queue.length - 1 ||
+      (nextCaptionOffset === null && !isLoadingMoreCaptions)
+    ) {
+      pendingAutoAdvanceVoteKeyRef.current = null;
+      setIsWaitingForAutoAdvance(false);
+      navigateToRelativeCaption(1, "button");
+    }
+  }, [
+    currentVoteKey,
+    isLoadingMoreCaptions,
+    navigateToRelativeCaption,
+    nextCaptionOffset,
+    queue.length,
+  ]);
 
   useEffect(() => {
     resetVoteTimer();
@@ -1584,19 +1432,15 @@ export function CaptionVoteFlow({
                 actionRow={
                   shouldShowInlineCaptionActions ? (
                     <CaptionActionRow
-                      burstToken={
-                        heartBurst.voteKey === currentVoteKey ? heartBurst.token : 0
-                      }
-                      hasCurrentSavedVote={hasCurrentSavedVote}
-                      isHeartPending={isCurrentVoteSaving || isCurrentVoteRemoving}
-                      onHeart={handleHeartVote}
+                      isPending={isCurrentVoteSaving}
+                      selectedChoice={currentVoteChoice}
+                      onVote={handleCaptionVote}
                     />
                   ) : null
                 }
                 captionId={current.id}
                 content={current.content}
                 imageSrc={current.imageSrc}
-                onDoubleTapHeart={handleCardDoubleTapHeart}
                 preloadImageUrls={preloadImageUrls}
                 reservedBottomPx={contentBottomPaddingPx}
                 reservedTopPx={reservedTopPx + errorReservePx}
@@ -1605,14 +1449,10 @@ export function CaptionVoteFlow({
           </div>
           {shouldShowVoteBar ? (
             <VoteButtonBar
-              burstToken={
-                heartBurst.voteKey === currentVoteKey ? heartBurst.token : 0
-              }
               captionProgressLabel={captionProgressLabel}
-              showHeartFallback={shouldShowVoteBar}
-              onHeart={handleHeartVote}
-              hasCurrentSavedVote={hasCurrentSavedVote}
-              isPending={isCurrentVoteSaving || isCurrentVoteRemoving}
+              isPending={isCurrentVoteSaving}
+              selectedChoice={currentVoteChoice}
+              onVote={handleCaptionVote}
             />
           ) : null}
         </>
@@ -1649,10 +1489,12 @@ function StudyStartPage({ onStart, pending, hasStarted }: {
             </span>
           </h1>
           <p className="text-base leading-8 text-[var(--foreground)]/92 sm:text-lg">
-            Like the captions you find funny.
+            Use the heart for funny captions and the thumbs-down for captions
+            you don&apos;t find funny.
           </p>
           <p className="text-base leading-8 text-[var(--foreground)]/92 sm:text-lg">
-            That&apos;s it. That&apos;s all you have to do.
+            Your choice is saved and the next caption appears. Scroll up any
+            time to change an answer.
           </p>
           <p className="text-base leading-8 text-[var(--foreground)]/92 sm:text-lg">
             Scroll through all the captions, then choose End Study on the
@@ -1715,160 +1557,90 @@ function WheelNavigationOverlay() {
   );
 }
 
-function HeartVoteButton({
-  burstToken,
-  hasCurrentSavedVote,
+function VoteChoiceButtons({
   isPending,
-  onHeart,
-  size = "bar",
+  onVote,
+  selectedChoice,
 }: {
-  burstToken: number;
-  hasCurrentSavedVote: boolean;
   isPending: boolean;
-  onHeart: () => void;
-  size?: "bar" | "inline";
+  onVote: (value: VoteChoice) => void;
+  selectedChoice: VoteChoice | null;
 }) {
-  const HeartIcon = hasCurrentSavedVote ? HeartSolidIcon : HeartOutlineIcon;
-  const shouldBurst = hasCurrentSavedVote && burstToken > 0;
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const [burstOrigin, setBurstOrigin] = useState<{
-    token: number;
-    x: number;
-    y: number;
-  } | null>(null);
-  const isInline = size === "inline";
-
-  useLayoutEffect(() => {
-    let frameId: number | null = null;
-
-    if (!shouldBurst) {
-      frameId = window.requestAnimationFrame(() => {
-        setBurstOrigin(null);
-      });
-      return () => {
-        if (frameId !== null) {
-          window.cancelAnimationFrame(frameId);
-        }
-      };
-    }
-
-    const button = buttonRef.current;
-
-    if (!button) {
-      return;
-    }
-
-    const rect = button.getBoundingClientRect();
-    frameId = window.requestAnimationFrame(() => {
-      setBurstOrigin({
-        token: burstToken,
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
-      });
-    });
-
-    return () => {
-      if (frameId !== null) {
-        window.cancelAnimationFrame(frameId);
-      }
-    };
-  }, [burstToken, shouldBurst]);
+  const isFunnySelected = selectedChoice === HEART_VOTE_VALUE;
+  const isNotFunnySelected = selectedChoice === DISLIKE_VOTE_VALUE;
+  const HeartIcon = isFunnySelected ? HeartSolidIcon : HeartOutlineIcon;
+  const DislikeIcon = isNotFunnySelected
+    ? HandThumbDownSolidIcon
+    : HandThumbDownOutlineIcon;
+  const buttonClassName =
+    "flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-sm font-semibold transition duration-150 active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-wait disabled:opacity-65 sm:px-5 sm:text-base";
 
   return (
-    <>
+    <div role="group" aria-label="Choose your response" className="flex w-full gap-3">
       <button
-        ref={buttonRef}
         type="button"
-        data-heart-vote-control
-        className={`relative isolate flex items-center justify-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[var(--accent-strong)] ${
-          isInline ? "h-12 w-12" : "h-14 w-14 sm:h-16 sm:w-16"
-        } ${
-          hasCurrentSavedVote
-            ? "text-[var(--heart-active)]"
-            : "text-[var(--heart-idle)] hover:-translate-y-[1px] hover:scale-[1.02] hover:text-[var(--heart-hover)]"
-        } ${
-          isPending ? "cursor-wait opacity-80 hover:translate-y-0 hover:scale-100" : ""
+        className={`${buttonClassName} ${
+          isFunnySelected
+            ? "vote-choice-selected border-[var(--heart-active)]/50 bg-[var(--heart-active)]/10 text-[var(--heart-active)]"
+            : "border-[var(--panel-border)] bg-[var(--vote-panel-surface)] text-[var(--foreground)] hover:border-[var(--heart-active)]/45 hover:text-[var(--heart-active)]"
         }`}
-        aria-label={
-          hasCurrentSavedVote
-            ? isPending
-              ? "Removing heart vote"
-              : "Remove heart vote"
-            : isPending
-              ? "Saving heart vote"
-              : "Heart this caption"
-        }
-        aria-pressed={hasCurrentSavedVote}
+        aria-label="Funny"
+        aria-pressed={isFunnySelected}
         disabled={isPending}
-        onClick={onHeart}
+        onClick={() => onVote(HEART_VOTE_VALUE)}
       >
-        <span
-          key={`heart-icon-${burstToken}`}
-          className={shouldBurst ? "heart-burst-icon relative z-20" : "relative z-20"}
-        >
-          <HeartIcon
-            className={`${
-              isInline ? "h-7 w-7" : "h-9 w-9 sm:h-10 sm:w-10"
-            } ${
-              isPending ? "animate-pulse" : ""
-            }`}
-            style={
-              hasCurrentSavedVote
-                ? { filter: "drop-shadow(0 12px 22px var(--heart-shadow))" }
-                : undefined
-            }
-          />
-        </span>
+        <HeartIcon className="h-6 w-6 shrink-0" aria-hidden />
+        <span>Funny</span>
       </button>
-      {shouldBurst && burstOrigin ? (
-        <HeartBurstViewportOverlay
-          burstToken={burstOrigin.token}
-          x={burstOrigin.x}
-          y={burstOrigin.y}
-        />
-      ) : null}
-    </>
+      <button
+        type="button"
+        className={`${buttonClassName} ${
+          isNotFunnySelected
+            ? "vote-choice-selected border-slate-400/70 bg-slate-400/10 text-[var(--foreground)]"
+            : "border-[var(--panel-border)] bg-[var(--vote-panel-surface)] text-[var(--foreground)] hover:border-slate-400/70 hover:text-[var(--foreground)]"
+        }`}
+        aria-label="Not funny"
+        aria-pressed={isNotFunnySelected}
+        disabled={isPending}
+        onClick={() => onVote(DISLIKE_VOTE_VALUE)}
+      >
+        <DislikeIcon className="h-6 w-6 shrink-0" aria-hidden />
+        <span>Not funny</span>
+      </button>
+    </div>
   );
 }
 
 function CaptionActionRow({
-  burstToken,
-  hasCurrentSavedVote,
-  isHeartPending,
-  onHeart,
+  isPending,
+  onVote,
+  selectedChoice,
 }: {
-  burstToken: number;
-  hasCurrentSavedVote: boolean;
-  isHeartPending: boolean;
-  onHeart: () => void;
+  isPending: boolean;
+  onVote: (value: VoteChoice) => void;
+  selectedChoice: VoteChoice | null;
 }) {
   return (
-    <div className="flex w-full items-center justify-start">
-      <HeartVoteButton
-        burstToken={burstToken}
-        hasCurrentSavedVote={hasCurrentSavedVote}
-        isPending={isHeartPending}
-        onHeart={onHeart}
-        size="inline"
+    <div className="flex w-full items-center justify-center">
+      <VoteChoiceButtons
+        isPending={isPending}
+        onVote={onVote}
+        selectedChoice={selectedChoice}
       />
     </div>
   );
 }
 
 function VoteButtonBar({
-  burstToken,
   captionProgressLabel,
-  hasCurrentSavedVote,
   isPending,
-  onHeart,
-  showHeartFallback,
+  onVote,
+  selectedChoice,
 }: {
-  burstToken: number;
   captionProgressLabel: string | null;
-  hasCurrentSavedVote: boolean;
   isPending: boolean;
-  onHeart: () => void;
-  showHeartFallback: boolean;
+  onVote: (value: VoteChoice) => void;
+  selectedChoice: VoteChoice | null;
 }) {
   return (
     <div
@@ -1882,20 +1654,17 @@ function VoteButtonBar({
         id="vote-button-bar-inner"
         className="mx-auto w-full max-w-xl px-4 sm:max-w-2xl sm:px-6 lg:max-w-3xl lg:px-0"
       >
-        <div className="pointer-events-auto mx-auto flex w-full max-w-[220px] flex-col items-center gap-2 rounded-[28px] border border-[var(--panel-border)] bg-[var(--vote-panel-surface)] px-4 py-3 shadow-[var(--vote-panel-shadow)] backdrop-blur-xl sm:px-5 sm:py-3.5">
+        <div className="pointer-events-auto mx-auto flex w-full max-w-md flex-col items-center gap-2 rounded-[28px] border border-[var(--panel-border)] bg-[var(--vote-panel-surface)] px-4 py-3 shadow-[var(--vote-panel-shadow)] backdrop-blur-xl sm:px-5 sm:py-3.5">
           {captionProgressLabel ? (
             <p className="text-sm font-semibold tabular-nums text-[var(--foreground)]/88">
               {captionProgressLabel}
             </p>
           ) : null}
-          {showHeartFallback ? (
-            <HeartVoteButton
-              burstToken={burstToken}
-              hasCurrentSavedVote={hasCurrentSavedVote}
-              isPending={isPending}
-              onHeart={onHeart}
-            />
-          ) : null}
+          <VoteChoiceButtons
+            isPending={isPending}
+            onVote={onVote}
+            selectedChoice={selectedChoice}
+          />
         </div>
       </div>
     </div>
@@ -1922,71 +1691,5 @@ function CaptionProgressIndicator({
         </p>
       </div>
     </div>
-  );
-}
-
-function HeartBurstViewportOverlay({
-  burstToken,
-  x,
-  y,
-}: {
-  burstToken: number;
-  x: number;
-  y: number;
-}) {
-  if (typeof document === "undefined") {
-    return null;
-  }
-
-  return createPortal(
-    <div
-      key={`heart-burst-viewport-${burstToken}`}
-      className="heart-burst-viewport pointer-events-none fixed inset-0 z-[80] overflow-hidden"
-      aria-hidden
-    >
-      <span
-        className="heart-burst-screenwash absolute inset-0"
-        style={
-          {
-            "--heart-burst-origin-x": `${x}px`,
-            "--heart-burst-origin-y": `${y}px`,
-          } as CSSProperties
-        }
-      />
-      <span className="heart-burst-flash absolute" style={{ left: x, top: y }} />
-      <span
-        className="heart-burst-flash heart-burst-flash--secondary absolute"
-        style={{ left: x, top: y }}
-      />
-      <span className="heart-burst-ring absolute" style={{ left: x, top: y }} />
-      <span
-        className="heart-burst-ring heart-burst-ring--outer absolute"
-        style={{ left: x, top: y }}
-      />
-      <span
-        className="heart-burst-shockwave absolute"
-        style={{ left: x, top: y }}
-      />
-      {HEART_BURST_PARTICLES.map((particle, index) => (
-        <span
-          key={index}
-          className="heart-burst-particle absolute"
-          style={
-            {
-              left: x,
-              top: y,
-              "--heart-burst-x": `${particle.x}px`,
-              "--heart-burst-y": `${particle.y}px`,
-              "--heart-burst-delay": `${particle.delayMs}ms`,
-              "--heart-burst-duration": `${particle.durationMs}ms`,
-              "--heart-burst-size": `${particle.sizePx}px`,
-              "--heart-burst-rotate": `${particle.rotateDeg}deg`,
-              "--heart-burst-stretch": `${particle.stretch}`,
-            } as CSSProperties
-          }
-        />
-      ))}
-    </div>,
-    document.body
   );
 }

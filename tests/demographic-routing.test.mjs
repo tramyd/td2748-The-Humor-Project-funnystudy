@@ -31,8 +31,10 @@ const settingsModule = loadModule("src/lib/account-settings.ts");
 const skips = loadModule("src/lib/demographic-skips.ts");
 const urls = loadModule("src/lib/url.ts");
 const captionOrderModule = loadModule("src/lib/study-caption-order.ts");
+const captionVoteModule = loadModule("src/lib/caption-votes.ts");
 const studiesModule = loadModule("src/lib/studies.ts", {
   "@/lib/study-caption-order": captionOrderModule,
+  "@/lib/caption-votes": captionVoteModule,
 });
 const participationModule = loadModule("src/lib/study-participation.ts");
 const statsModule = loadModule("src/lib/study-stats.ts");
@@ -57,7 +59,11 @@ function createCaptionScenario(count = 1205) {
   let signedIn = true;
   const tables = {
     study_caption_mappings: mappings,
-    caption_votes: [{ profile_id: profileId, caption_id: captionId(1), is_from_study: true, vote_value: 1 }],
+    study_caption_vote_events: [
+      { id: 1, profile_id: profileId, study_caption_mapping_id: 1, vote_value: "not funny at all" },
+      { id: 2, profile_id: profileId, study_caption_mapping_id: 3, vote_value: "not funny at all" },
+      { id: 4, profile_id: profileId, study_caption_mapping_id: 1, vote_value: "funny" },
+    ],
     caption_saves: [{ profile_id: profileId, caption_id: captionId(2) }],
   };
   const valueAt = (row, key) => key.split(".").reduce((value, part) => value?.[part], row);
@@ -93,13 +99,15 @@ function createCaptionScenario(count = 1205) {
           filters.push((row) => alternatives.some((filter) => filter(row)));
           return query;
         },
-        order(key) { order.push(key); return query; },
+        order(key, { ascending = true } = {}) { order.push({ key, ascending }); return query; },
         range(from, to) { request.from = from; request.to = to; return query; },
         then(resolve, reject) {
           const data = tables[table].filter((row) => filters.every((filter) => filter(row)))
             .sort((a, b) => {
-              for (const key of order) {
-                if (a[key] !== b[key]) return a[key] < b[key] ? -1 : 1;
+              for (const { key, ascending } of order) {
+                if (a[key] !== b[key]) {
+                  return (a[key] < b[key] ? -1 : 1) * (ascending ? 1 : -1);
+                }
               }
               return 0;
             }).slice(request.from, request.to + 1);
@@ -134,7 +142,7 @@ function createCaptionScenario(count = 1205) {
   };
 }
 
-test("the full study is shuffled before batching, with every caption delivered once and likes preserved", async (t) => {
+test("the full study is shuffled before batching, with every caption delivered once and mapped votes preserved", async (t) => {
   t.mock.method(Math, "random", () => 0.5);
   const scenario = createCaptionScenario();
   // Duplicate mappings must neither duplicate captions nor inflate progress.
@@ -157,12 +165,16 @@ test("the full study is shuffled before batching, with every caption delivered o
     assert.deepEqual(page.captions.map((caption) => caption.id), ids);
     assert.deepEqual(await scenario.next(ids), page, "retrying a batch keeps its order");
     allCaptions.push(...page.captions.map((caption) => ({
-      ...caption, is_liked: caption.isLiked, is_saved: caption.isSaved,
+      ...caption,
+      is_liked: caption.isLiked,
+      is_disliked: caption.isDisliked,
+      is_saved: caption.isSaved,
     })));
   }
   assert.deepEqual(allCaptions.map((caption) => caption.id), initial.captionOrder);
   assert.equal(new Set(allCaptions.map((caption) => caption.id)).size, 1205);
   assert.equal(allCaptions.find((caption) => caption.id === captionId(1)).is_liked, true);
+  assert.equal(allCaptions.find((caption) => caption.id === captionId(3)).is_disliked, true);
   assert.equal(allCaptions.find((caption) => caption.id === captionId(2)).is_saved, true);
 
   t.mock.method(Math, "random", () => 0.25);
@@ -197,7 +209,7 @@ test("empty and small shuffled studies terminate, and load failures remain error
   const scenario = createCaptionScenario(3);
   scenario.fail("study_caption_mappings");
   assert.ok((await scenario.initial()).error);
-  scenario.fail("caption_votes");
+  scenario.fail("study_caption_vote_events");
   assert.ok((await scenario.initial()).error);
   t.mock.method(console, "error", () => {});
   assert.equal((await scenario.next([captionId(1)])).success, false);
@@ -385,14 +397,14 @@ test("only unanswered questions appear when no study is active", async () => {
 test("completed demographics lead to the no-studies state instead of stats", async () => {
   const scenario = createScenario({ answered: [1, 2] });
   const html = renderToStaticMarkup(await scenario.home({}));
-  assert.match(html, /No active studies/);
+  assert.match(html, /No active studies right now/);
   assert.doesNotMatch(html, /Your Study Stats/);
 });
 
 test("answering one question and skipping the other does not create a redirect loop", async () => {
   const scenario = createScenario({ answered: [1], skipped: skips.encodeDemographicSkips(profileId, ["2"]) });
   await assert.rejects(scenario.survey({}), (error) => error instanceof Redirect && error.path === "/");
-  assert.match(renderToStaticMarkup(await scenario.home({})), /No active studies/);
+  assert.match(renderToStaticMarkup(await scenario.home({})), /No active studies right now/);
 });
 
 test("skipping some questions still prompts for other unanswered questions", async () => {
@@ -430,7 +442,7 @@ test("login prompts NULL notifications before demographics and preserves a direc
 test("a fresh successful login clears notification skips and asks skipped NULL choices again", async () => {
   const cookie = encodeURIComponent(JSON.stringify({ profileId, preferences: ["notify_new_study_email"] }));
   const scenario = createScenario({ answered: [1, 2], notificationSkips: cookie, notificationPreferences: { notify_new_study_email: null } });
-  assert.match(renderToStaticMarkup(await scenario.home({})), /No active studies/);
+  assert.match(renderToStaticMarkup(await scenario.home({})), /No active studies right now/);
   const response = await scenario.callback(new Request("https://example.test/auth/callback?code=test-code"));
   assert.equal(response.url.pathname, "/notification-preferences");
   assert.equal(scenario.cookieValues.has("notification_skips"), false);
@@ -464,7 +476,7 @@ test("the login callback keeps unsafe or recursive next paths on the application
 test("unavailable survey data fails open without a survey/home redirect loop", async (t) => {
   t.mock.method(console, "error", () => {});
   const scenario = createScenario({ loadError: true });
-  assert.match(renderToStaticMarkup(await scenario.home({})), /No active studies/);
+  assert.match(renderToStaticMarkup(await scenario.home({})), /No active studies right now/);
 });
 
 function studyRow(id, overrides = {}) {
@@ -475,7 +487,7 @@ function studyRow(id, overrides = {}) {
   };
 }
 
-test("home lists public active studies after demographics and links to each study's caption route", async () => {
+test("home lists only active public studies without displaying dates and loads captions after selection", async () => {
   const past = new Date(Date.now() - 86_400_000).toISOString();
   const future = new Date(Date.now() + 86_400_000).toISOString();
   const scenario = createScenario({
@@ -493,11 +505,10 @@ test("home lists public active studies after demographics and links to each stud
   assert.match(html, /Active studies/);
   assert.match(html, /Study (?:<!-- -->)?1</);
   assert.match(html, /Study (?:<!-- -->)?5</);
+  assert.doesNotMatch(html, /Study (?:<!-- -->)?3</);
+  assert.doesNotMatch(html, /Study (?:<!-- -->)?4</);
   assert.doesNotMatch(html, /study-1|Description for study 1/);
-  assert.deepEqual([...html.matchAll(/dateTime="([^"]+)"/g)].map((match) => match[1]), [past, future]);
-  assert.match(html, /UTC<\/time>/);
-  assert.match(html, /No start date/);
-  assert.match(html, /No end date/);
+  assert.doesNotMatch(html, /dateTime=|Start:|End:|UTC/);
   assert.deepEqual([...html.matchAll(/href="(\/study\/\d+)"/g)].map((match) => match[1]), ["/study/1", "/study/5"]);
   assert.equal(scenario.studyLoads, 1);
   assert.deepEqual(scenario.captionLoads, [], "captions only load after choosing a study");
@@ -513,7 +524,7 @@ test("home lists public active studies after demographics and links to each stud
   assert.doesNotMatch(studyHtml, /No studies available|No active studies/);
 });
 
-test("only private, upcoming, or expired studies produce the exact empty-state copy", async () => {
+test("upcoming and expired studies are hidden without deleting their database records", async () => {
   const scenario = createScenario({
     answered: [1, 2],
     studies: [
@@ -523,44 +534,22 @@ test("only private, upcoming, or expired studies produce the exact empty-state c
     ],
   });
   const html = renderToStaticMarkup(await scenario.home({}));
-  assert.match(html, />No active studies right now<\/h1>/);
+  assert.match(html, /No active studies right now/);
+  assert.doesNotMatch(html, /Study (?:<!-- -->)?2|Study (?:<!-- -->)?3/);
   assert.doesNotMatch(html, /href="\/study\//);
 });
 
-test("the no-active-studies page shows the study purpose, completed history, and question form", async () => {
+test("the no-active-studies page shows the study purpose and question form", async () => {
   const scenario = createScenario({
     answered: [1, 2],
-    studies: [studyRow(42, {
-      description: "A completed caption study",
-      end_datetime_utc: new Date(Date.now() - 86_400_000).toISOString(),
-    })],
-    participations: [
-      {
-        profile_id: profileId,
-        study_id: 42,
-        started_at: "2026-10-01T12:00:00.000Z",
-        ended_at: "2026-10-01T12:30:00.000Z",
-        completion_stats: null,
-      },
-      {
-        profile_id: "another-participant",
-        study_id: 42,
-        started_at: "2026-10-01T12:00:00.000Z",
-        ended_at: "2026-10-01T12:30:00.000Z",
-        completion_stats: null,
-      },
-    ],
+    studies: [],
   });
   const html = renderToStaticMarkup(await scenario.home({}));
   assert.match(html, /No active studies right now/);
   assert.match(html, /About this study/);
-  assert.match(html, /Your past studies/);
-  assert.match(html, /A completed caption study/);
-  assert.match(html, /href="\/study\/42"/);
   assert.match(html, /Frequently asked questions/);
   assert.match(html, /name="question"/);
   assert.match(html, /Prepare question email/);
-  assert.doesNotMatch(html, /another-participant/);
 });
 
 test("active study windows include their boundaries and allow an open start or end", async () => {
@@ -610,7 +599,7 @@ test("home marks only the current user's started-and-ended studies Completed", a
   assert.doesNotMatch(cards[2], /Completed|In progress/);
 });
 
-test("reopening a completed study shows saved stats without loading captions or offering start/end", async () => {
+test("reopening a completed study shows saved stats without loading captions", async () => {
   const scenario = createScenario({
     studies: [studyRow(1)],
     participations: [{ profile_id: profileId, study_id: 1, started_at: "2026-10-01T12:00:00Z", ended_at: "2026-10-01T13:00:00Z", completion_stats: completionStats }],
@@ -621,7 +610,7 @@ test("reopening a completed study shows saved stats without loading captions or 
   assert.match(html, /33.3%/);
   assert.match(html, /1,200 ms/);
   assert.match(html, /2,000 ms/);
-  assert.doesNotMatch(html, /Start Study|Continue Study|End Study|No captions/);
+  assert.doesNotMatch(html, /Start Study|Continue Study|End Study|Redo Study|No captions/);
   assert.deepEqual(scenario.captionLoads, []);
 });
 

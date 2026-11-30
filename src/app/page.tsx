@@ -4,8 +4,6 @@ import { redirect } from "next/navigation";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 
 import { AccountMenu } from "@/components/AccountMenu";
-import { CrackdHome } from "@/components/CrackdHome";
-import { LocalDateTime } from "@/components/LocalDateTime";
 import { SubmitButton } from "@/components/SubmitButton";
 import { StudyQuestionForm } from "@/components/StudyQuestionForm";
 import { ThemeMenu } from "@/components/theme/ThemeMenu";
@@ -14,7 +12,7 @@ import { DEMOGRAPHIC_SKIPS_COOKIE, readDemographicSkips } from "@/lib/demographi
 import { buildNotificationPreferencesPath, fetchNotificationPreferences, NOTIFICATION_SKIPS_COOKIE, readNotificationSkips } from "@/lib/notification-preferences";
 import { fetchPublicActiveStudyIdentities } from "@/lib/studies";
 import { createClient } from "@/lib/supabase/server";
-import { fetchCompletedStudyHistory, fetchStudyParticipations, isStudyCompleted } from "@/lib/study-participation";
+import { fetchStudyParticipations, isStudyCompleted } from "@/lib/study-participation";
 import type { TablesUpdate } from "@/types/supabase";
 
 type Profile = {
@@ -102,13 +100,6 @@ export default async function Home({
     console.error("[Home] load study participation failed", participationError);
   }
 
-  const pastStudyHistory = activeStudyIdentities.length === 0 && !activeStudyIdentitiesError
-    ? await fetchCompletedStudyHistory(supabase, user.id)
-    : null;
-  if (pastStudyHistory?.error) {
-    console.error("[Home] load completed study history failed", pastStudyHistory.error);
-  }
-
   return (
     <div
       id="home-root"
@@ -127,152 +118,141 @@ export default async function Home({
               Please refresh and try again.
             </p>
           </div>
-        ) : activeStudyIdentities.length === 0 ? (
+        ) : (
           <div className="space-y-5 pb-4">
-            <section className="glass-panel rounded-2xl p-6 sm:p-8">
-              <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[var(--soft)]">
-                Humor Study
+            {participationError ? (
+              <p role="alert" className="rounded-xl bg-[var(--error-bg)] px-4 py-3 text-sm text-[var(--error-text)]">
+                We couldn&apos;t load your study completion status. Please refresh to try again.
               </p>
-              <h1 className="mt-2 text-2xl font-bold sm:text-3xl">No active studies right now</h1>
-              <p className="mt-3 leading-7 text-[var(--muted)]">
-                There aren&apos;t any public studies available at the moment. You can
-                come back later or manage optional new-study notifications in{" "}
-                <Link
-                  href="/settings"
-                  className="font-semibold text-[var(--foreground)] underline underline-offset-2"
-                >
-                  Settings
-                </Link>
-                .
-              </p>
-            </section>
-
-            <section
-              aria-labelledby="study-purpose-heading"
-              className="glass-panel rounded-2xl p-6 sm:p-8"
-            >
-              <h2 id="study-purpose-heading" className="text-xl font-bold sm:text-2xl">
-                About this study
-              </h2>
-              <p className="mt-3 leading-7 text-[var(--muted)]">
-                Humor Study is part of academic research at Columbia University.
-                Participants view image-and-caption pairs and mark captions they
-                find funny. The goal is to learn more about how people respond to
-                humor; after completing a study, you can review a summary of your
-                activity.
-              </p>
-              <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
-                Participation is voluntary. This overview is not a research
-                consent form. See the{" "}
-                <Link href="/terms" className="underline underline-offset-2">
-                  Terms of Use
-                </Link>{" "}
-                and{" "}
-                <Link href="/privacy" className="underline underline-offset-2">
-                  Privacy Policy
-                </Link>{" "}
-                for more information.
-              </p>
-            </section>
-
-            <section
-              aria-labelledby="past-studies-heading"
-              className="glass-panel rounded-2xl p-6 sm:p-8"
-            >
-              <h2 id="past-studies-heading" className="text-xl font-bold sm:text-2xl">
-                Your past studies
-              </h2>
-              {pastStudyHistory?.error ? (
-                <p role="alert" className="mt-3 text-sm text-[var(--error-text)]">
-                  We couldn&apos;t load your past studies. Please refresh to try again.
+            ) : null}
+            <section aria-labelledby="public-studies-heading" className="space-y-4">
+              <header className="glass-panel rounded-2xl p-6 sm:p-8">
+                <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[var(--soft)]">
+                  Humor Study
                 </p>
-              ) : pastStudyHistory?.participations.length ? (
-                <ul className="mt-4 space-y-3">
-                  {pastStudyHistory.participations.map((participation) => (
-                    <li key={participation.study_id}>
-                      <Link
-                        href={`/study/${participation.study_id}`}
-                        prefetch={false}
-                        className="glass-panel flex items-center justify-between gap-4 rounded-xl p-4 transition hover:border-[var(--accent)] hover:bg-[var(--surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
-                      >
+                <h1 id="public-studies-heading" className="mt-2 text-2xl font-bold sm:text-3xl">
+                  Active studies
+                </h1>
+                <p className="mt-3 leading-7 text-[var(--muted)]">
+                  Choose a study to participate.
+                </p>
+              </header>
+              {activeStudyIdentities.length ? (
+                <ul className="space-y-3">
+                  {activeStudyIdentities.map((study) => {
+                    const participation = participationByStudy.get(study.id);
+                    const completed = isStudyCompleted(participation);
+                    const cardClassName = "glass-panel flex items-center justify-between gap-4 rounded-xl p-4 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]";
+                    const contents = (
+                      <>
                         <span className="min-w-0">
-                          <span className="block font-semibold">
-                            Study {participation.study_id}
+                          <span className="block font-semibold">Study {study.id}</span>
+                          <span className="mt-2 block text-sm text-[var(--soft)]">
+                            {completed ? "Completed" : participation?.started_at ? "In progress" : "Active"}
                           </span>
-                          {participation.studies[0]?.description ? (
-                            <span className="mt-1 block text-sm text-[var(--muted)]">
-                              {participation.studies[0].description}
-                            </span>
-                          ) : null}
-                          {participation.ended_at ? (
-                            <span className="mt-1 block text-sm text-[var(--muted)]">
-                              Completed{" "}
-                              <LocalDateTime value={participation.ended_at} />
-                            </span>
-                          ) : null}
                         </span>
-                        <ArrowRightIcon
-                          aria-hidden
-                          className="h-5 w-5 shrink-0 text-[var(--accent-strong)]"
-                        />
-                      </Link>
-                    </li>
-                  ))}
+                        <ArrowRightIcon aria-hidden className="h-5 w-5 shrink-0 text-[var(--accent-strong)]" />
+                      </>
+                    );
+                    return (
+                      <li key={study.id}>
+                        <Link
+                          href={`/study/${study.id}`}
+                          prefetch={false}
+                          className={`${cardClassName} hover:border-[var(--accent)] hover:bg-[var(--surface-muted)]`}
+                        >
+                          {contents}
+                        </Link>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
-                <p className="mt-3 leading-7 text-[var(--muted)]">
-                  Completed studies will appear here.
+                <p className="glass-panel rounded-2xl p-6 text-[var(--muted)]">
+                  No active studies right now. You can manage optional new-study notifications in{" "}
+                  <Link href="/settings" className="font-semibold text-[var(--foreground)] underline underline-offset-2">
+                    Settings
+                  </Link>
+                  .
                 </p>
               )}
             </section>
-
-            <section
-              aria-labelledby="study-faq-heading"
-              className="glass-panel rounded-2xl p-6 sm:p-8"
-            >
-              <h2 id="study-faq-heading" className="text-xl font-bold sm:text-2xl">
-                Frequently asked questions
-              </h2>
-              <div className="mt-4 space-y-3">
-                <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
-                  <summary className="cursor-pointer font-semibold">
-                    How do I take part in a study?
-                  </summary>
-                  <p className="mt-3 leading-6 text-[var(--muted)]">
-                    When a public study is active, it will appear on this page.
-                    Open it to review captions and like the ones you find funny.
+            {!activeStudyIdentities.length ? (
+              <>
+                <section
+                  aria-labelledby="study-purpose-heading"
+                  className="glass-panel rounded-2xl p-6 sm:p-8"
+                >
+                  <h2 id="study-purpose-heading" className="text-xl font-bold sm:text-2xl">
+                    About this study
+                  </h2>
+                  <p className="mt-3 leading-7 text-[var(--muted)]">
+                    Humor Study is part of academic research at Columbia University.
+                    Participants view image-and-caption pairs and mark captions they
+                    find funny. The goal is to learn more about how people respond to
+                    humor; after completing a study, you can review a summary of your
+                    activity.
                   </p>
-                </details>
-                <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
-                  <summary className="cursor-pointer font-semibold">
-                    Can I revisit a completed study?
-                  </summary>
-                  <p className="mt-3 leading-6 text-[var(--muted)]">
-                    Yes. Select a study under Your past studies to reopen its
-                    saved completion summary.
+                  <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
+                    Participation is voluntary. This overview is not a research
+                    consent form. See the{" "}
+                    <Link href="/terms" className="underline underline-offset-2">
+                      Terms of Use
+                    </Link>{" "}
+                    and{" "}
+                    <Link href="/privacy" className="underline underline-offset-2">
+                      Privacy Policy
+                    </Link>{" "}
+                    for more information.
                   </p>
-                </details>
-                <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
-                  <summary className="cursor-pointer font-semibold">
-                    How can I ask another question?
-                  </summary>
-                  <p className="mt-3 leading-6 text-[var(--muted)]">
-                    Write your question below. We&apos;ll prepare an email for you
-                    to review and send.
-                  </p>
-                </details>
-              </div>
-              <div className="mt-6 border-t border-[var(--panel-border)] pt-6">
-                <h3 className="text-lg font-semibold">Still have a question?</h3>
-                <p className="mt-2 mb-4 text-sm leading-6 text-[var(--muted)]">
-                  Send a question to the study team.
-                </p>
-                <StudyQuestionForm userEmail={user.email} />
-              </div>
-            </section>
+                </section>
+                <section
+                  aria-labelledby="study-faq-heading"
+                  className="glass-panel rounded-2xl p-6 sm:p-8"
+                >
+                  <h2 id="study-faq-heading" className="text-xl font-bold sm:text-2xl">
+                    Frequently asked questions
+                  </h2>
+                  <div className="mt-4 space-y-3">
+                    <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
+                      <summary className="cursor-pointer font-semibold">
+                        How do I take part in a study?
+                      </summary>
+                      <p className="mt-3 leading-6 text-[var(--muted)]">
+                        Public studies appear here with their availability status.
+                        Open an active study to review captions and like the ones you find funny.
+                      </p>
+                    </details>
+                    <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
+                      <summary className="cursor-pointer font-semibold">
+                        Can I revisit a completed study?
+                      </summary>
+                      <p className="mt-3 leading-6 text-[var(--muted)]">
+                        Yes. Select a completed study to reopen its saved summary.
+                        Repeat versions of some studies may appear separately in this list.
+                      </p>
+                    </details>
+                    <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
+                      <summary className="cursor-pointer font-semibold">
+                        How can I ask another question?
+                      </summary>
+                      <p className="mt-3 leading-6 text-[var(--muted)]">
+                        Write your question below. We&apos;ll prepare an email for you
+                        to review and send.
+                      </p>
+                    </details>
+                  </div>
+                  <div className="mt-6 border-t border-[var(--panel-border)] pt-6">
+                    <h3 className="text-lg font-semibold">Still have a question?</h3>
+                    <p className="mt-2 mb-4 text-sm leading-6 text-[var(--muted)]">
+                      Send a question to the study team.
+                    </p>
+                    <StudyQuestionForm userEmail={user.email} />
+                  </div>
+                </section>
+              </>
+            ) : null}
           </div>
-        ) : (
-          <CrackdHome studyId={activeStudyIdentities[0]?.id} />
         )}
       </main>
       <AccountMenu displayName={displayName} email={user.email} signOutAction={signOut} />

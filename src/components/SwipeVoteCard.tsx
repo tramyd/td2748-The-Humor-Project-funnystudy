@@ -7,68 +7,16 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 
 import { buildThumbnailVariants } from "@/lib/thumbnails";
-
-const DOUBLE_TAP_WINDOW_MS = 320;
-const DOUBLE_TAP_MOVE_THRESHOLD_PX = 20;
-
-type DoubleTapArea = "caption" | "image";
-type TapGestureState = {
-  area: DoubleTapArea;
-  pointerId: number;
-  pointerType: string;
-  startX: number;
-  startY: number;
-};
-
-type TapRecord = {
-  area: DoubleTapArea;
-  pointerType: string;
-  timeMs: number;
-  x: number;
-  y: number;
-};
-
-function getTapNowMs() {
-  return typeof performance !== "undefined" ? performance.now() : Date.now();
-}
-
-function isHeartVoteControlTarget(target: EventTarget | null) {
-  return target instanceof Element
-    ? Boolean(target.closest("[data-heart-vote-control]"))
-    : false;
-}
-
-function isMatchingTapRecord({
-  area,
-  pointerType,
-  x,
-  y,
-}: {
-  area: DoubleTapArea;
-  pointerType: string;
-  x: number;
-  y: number;
-}, lastTap: TapRecord | null) {
-  return Boolean(
-    lastTap &&
-      lastTap.area === area &&
-      lastTap.pointerType === pointerType &&
-      getTapNowMs() - lastTap.timeMs <= DOUBLE_TAP_WINDOW_MS &&
-      Math.hypot(x - lastTap.x, y - lastTap.y) <= DOUBLE_TAP_MOVE_THRESHOLD_PX
-  );
-}
 
 export function SwipeVoteCard({
   actionRow,
   captionId,
   content,
   imageSrc,
-  onDoubleTapHeart,
   preloadImageUrls,
   reservedBottomPx = 280,
   reservedTopPx = 0,
@@ -77,7 +25,6 @@ export function SwipeVoteCard({
   captionId: string;
   content: string | null;
   imageSrc: string | null;
-  onDoubleTapHeart?: () => void;
   preloadImageUrls?: string[];
   reservedBottomPx?: number;
   reservedTopPx?: number;
@@ -90,8 +37,6 @@ export function SwipeVoteCard({
   const [failedThumbnailSrc, setFailedThumbnailSrc] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
-  const activeTapRef = useRef<TapGestureState | null>(null);
-  const lastTapRef = useRef<TapRecord | null>(null);
 
   useEffect(() => {
     const updateHeight = () => {
@@ -283,118 +228,6 @@ export function SwipeVoteCard({
     viewportHeight,
   ]);
 
-  const handleTapPointerDown = useCallback(
-    (area: DoubleTapArea, event: ReactPointerEvent<HTMLDivElement>) => {
-      if (!onDoubleTapHeart || !event.isPrimary) {
-        activeTapRef.current = null;
-        return;
-      }
-
-      if (
-        (event.pointerType === "mouse" && event.button !== 0) ||
-        isHeartVoteControlTarget(event.target)
-      ) {
-        activeTapRef.current = null;
-        return;
-      }
-
-      const pointerType = event.pointerType || "mouse";
-
-      if (
-        pointerType !== "mouse" &&
-        isMatchingTapRecord(
-          {
-            area,
-            pointerType,
-            x: event.clientX,
-            y: event.clientY,
-          },
-          lastTapRef.current
-        )
-      ) {
-        lastTapRef.current = null;
-        activeTapRef.current = null;
-        onDoubleTapHeart();
-        return;
-      }
-
-      activeTapRef.current = {
-        area,
-        pointerId: event.pointerId,
-        pointerType,
-        startX: event.clientX,
-        startY: event.clientY,
-      };
-    },
-    [onDoubleTapHeart]
-  );
-
-  const handleTapPointerCancel = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (activeTapRef.current?.pointerId === event.pointerId) {
-        activeTapRef.current = null;
-      }
-    },
-    []
-  );
-
-  const handleTapPointerUp = useCallback(
-    (area: DoubleTapArea, event: ReactPointerEvent<HTMLDivElement>) => {
-      if (!onDoubleTapHeart || isHeartVoteControlTarget(event.target)) {
-        activeTapRef.current = null;
-        return;
-      }
-
-      const activeTap = activeTapRef.current;
-      activeTapRef.current = null;
-
-      if (
-        !activeTap ||
-        activeTap.pointerId !== event.pointerId ||
-        activeTap.area !== area
-      ) {
-        return;
-      }
-
-      const deltaX = event.clientX - activeTap.startX;
-      const deltaY = event.clientY - activeTap.startY;
-
-      if (
-        Math.hypot(deltaX, deltaY) > DOUBLE_TAP_MOVE_THRESHOLD_PX
-      ) {
-        return;
-      }
-
-      const nowMs = getTapNowMs();
-      const lastTap = lastTapRef.current;
-
-      if (
-        isMatchingTapRecord(
-          {
-            area,
-            pointerType: activeTap.pointerType,
-            x: event.clientX,
-            y: event.clientY,
-          },
-          lastTap
-        )
-      ) {
-        lastTapRef.current = null;
-        onDoubleTapHeart();
-        return;
-      }
-
-      lastTapRef.current = {
-        area,
-        pointerType: activeTap.pointerType,
-        timeMs: nowMs,
-        x: event.clientX,
-        y: event.clientY,
-      };
-    },
-    [onDoubleTapHeart]
-  );
-
   return (
     <div
       id="caption-card"
@@ -411,12 +244,9 @@ export function SwipeVoteCard({
         >
           <div
             id="caption-card-caption"
-            className={`w-full cursor-pointer select-none text-center transition-opacity duration-300 ${
+            className={`w-full select-none text-center transition-opacity duration-300 ${
               isContentVisible ? "opacity-100" : "opacity-0"
             }`}
-            onPointerCancel={handleTapPointerCancel}
-            onPointerDown={(event) => handleTapPointerDown("caption", event)}
-            onPointerUp={(event) => handleTapPointerUp("caption", event)}
           >
             <p className="text-xl font-semibold leading-tight text-[var(--foreground)] sm:text-2xl lg:text-[26px]">
               {content || "No caption text"}
@@ -425,10 +255,7 @@ export function SwipeVoteCard({
           {imageSrc ? (
             <div
               id="caption-card-image-frame"
-              className="relative flex w-full cursor-pointer select-none overflow-hidden rounded-2xl border border-[var(--card-border)] bg-[var(--card-surface)] shadow-inner"
-              onPointerCancel={handleTapPointerCancel}
-              onPointerDown={(event) => handleTapPointerDown("image", event)}
-              onPointerUp={(event) => handleTapPointerUp("image", event)}
+              className="relative flex w-full select-none overflow-hidden rounded-2xl border border-[var(--card-border)] bg-[var(--card-surface)] shadow-inner"
               ref={containerRef}
               style={cardStyle}
             >

@@ -1,5 +1,10 @@
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { shuffleStudyCaptionIds, STUDY_CAPTION_BATCH_SIZE } from "@/lib/study-caption-order";
+import {
+  mapStudyVoteToCaptionVote,
+  type StudyVoteValue,
+} from "@/lib/caption-votes";
+import type { Tables } from "@/types/supabase";
 
 const INITIAL_ACTIVE_STUDY_CAPTION_COUNT = 60;
 
@@ -31,9 +36,10 @@ type StudyCaptionMappingWithCaptionRow = StudyCaptionMappingRow & {
   captions: StudyCaptionRow | StudyCaptionRow[] | null;
 };
 
-type CaptionIdRow = {
-  caption_id: string;
-};
+type StudyCaptionVoteRow = Pick<
+  Tables<"study_caption_vote_events">,
+  "id" | "study_caption_mapping_id" | "vote_value"
+>;
 
 type CaptionSaveRow = {
   caption_id: string;
@@ -49,6 +55,7 @@ export type StudyRow = {
 };
 
 export type ViewerActiveStudyCaption = ActiveStudyCaption & {
+  is_disliked: boolean;
   is_liked: boolean;
   is_saved: boolean;
 };
@@ -168,33 +175,51 @@ async function fetchSavedCaptionIdsForProfile(
   };
 }
 
-async function fetchLikedCaptionIdsForProfile(
+async function fetchStudyCaptionVoteChoicesForProfile(
   supabase: SupabaseClient,
   profileId: string,
-  captionIds: readonly string[]
-): Promise<{ likedCaptionIds: Set<string>; error: PostgrestError | null }> {
-  if (!captionIds.length) {
-    return { likedCaptionIds: new Set<string>(), error: null };
+  mappingIds: readonly number[]
+): Promise<{ voteChoices: Map<number, StudyVoteValue>; error: PostgrestError | null }> {
+  if (!mappingIds.length) {
+    return { voteChoices: new Map<number, StudyVoteValue>(), error: null };
   }
 
-  const { data, error } = await supabase
-    .from("caption_votes")
-    .select("caption_id")
-    .eq("profile_id", profileId)
-    .eq("is_from_study", true)
-    .gt("vote_value", 0)
-    .in("caption_id", captionIds);
+  const PAGE_SIZE = 1000;
+  const voteChoices = new Map<number, StudyVoteValue>();
+  const uniqueMappingIds = Array.from(new Set(mappingIds));
+  let from = 0;
 
-  if (error) {
-    return { likedCaptionIds: new Set<string>(), error };
+  while (true) {
+    const { data, error } = await supabase
+      .from("study_caption_vote_events")
+      .select("id, study_caption_mapping_id, vote_value")
+      .eq("profile_id", profileId)
+      .in("study_caption_mapping_id", uniqueMappingIds)
+      .order("id", { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) {
+      return { voteChoices: new Map<number, StudyVoteValue>(), error };
+    }
+
+    const rows = (data ?? []) as StudyCaptionVoteRow[];
+    rows.forEach((row) => {
+      if (
+        row.study_caption_mapping_id !== null &&
+        !voteChoices.has(row.study_caption_mapping_id)
+      ) {
+        voteChoices.set(row.study_caption_mapping_id, row.vote_value);
+      }
+    });
+
+    if (rows.length < PAGE_SIZE || voteChoices.size === uniqueMappingIds.length) {
+      break;
+    }
+
+    from += PAGE_SIZE;
   }
 
-  return {
-    likedCaptionIds: new Set(
-      ((data ?? []) as CaptionIdRow[]).map((row) => row.caption_id)
-    ),
-    error: null,
-  };
+  return { voteChoices, error: null };
 }
 
 export async function fetchActiveStudyCaptionTotalCount(
@@ -421,9 +446,13 @@ export async function fetchActiveStudyCaptionPage(
     const caption = captionsById.get(id);
     return caption ? [caption] : [];
   });
-  const candidateCaptionIds = candidateCaptions.map((caption) => caption.id);
+  const candidateMappingIds = candidateCaptions.flatMap((caption) =>
+    typeof caption.study_caption_mapping_id === "number"
+      ? [caption.study_caption_mapping_id]
+      : []
+  );
 
-  if (!candidateCaptionIds.length) {
+  if (!candidateMappingIds.length) {
     return {
       captions: [],
       error: null,
@@ -431,15 +460,19 @@ export async function fetchActiveStudyCaptionPage(
   }
 
   const [
-    { likedCaptionIds, error: likedCaptionIdsError },
+    { voteChoices, error: voteChoicesError },
     { savedCaptionIds, error: savedCaptionIdsError },
   ] = await Promise.all([
-    fetchLikedCaptionIdsForProfile(supabase, profileId, candidateCaptionIds),
-    fetchSavedCaptionIdsForProfile(supabase, profileId, candidateCaptionIds),
+    fetchStudyCaptionVoteChoicesForProfile(supabase, profileId, candidateMappingIds),
+    fetchSavedCaptionIdsForProfile(
+      supabase,
+      profileId,
+      candidateCaptions.map((caption) => caption.id)
+    ),
   ]);
 
-  if (likedCaptionIdsError) {
-    return { captions: [], error: likedCaptionIdsError };
+  if (voteChoicesError) {
+    return { captions: [], error: voteChoicesError };
   }
 
   if (savedCaptionIdsError) {
@@ -447,11 +480,22 @@ export async function fetchActiveStudyCaptionPage(
   }
 
   return {
-    captions: candidateCaptions.map((caption) => ({
-      ...caption,
-      is_liked: likedCaptionIds.has(caption.id),
-      is_saved: savedCaptionIds.has(caption.id),
-    })),
+    captions: candidateCaptions.map((caption) => {
+      const savedVote =
+        typeof caption.study_caption_mapping_id === "number"
+          ? voteChoices.get(caption.study_caption_mapping_id)
+          : undefined;
+      const legacyVoteValue = savedVote
+        ? mapStudyVoteToCaptionVote(savedVote)
+        : null;
+
+      return {
+        ...caption,
+        is_liked: legacyVoteValue === 1,
+        is_disliked: legacyVoteValue === -1,
+        is_saved: savedCaptionIds.has(caption.id),
+      };
+    }),
     error: null,
   };
 }
