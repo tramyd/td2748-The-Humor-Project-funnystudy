@@ -4,15 +4,30 @@ import { redirect } from "next/navigation";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 
 import { AccountMenu } from "@/components/AccountMenu";
+import { HomeTabs } from "@/components/HomeTabs";
 import { SubmitButton } from "@/components/SubmitButton";
-import { StudyQuestionForm } from "@/components/StudyQuestionForm";
 import { ThemeMenu } from "@/components/theme/ThemeMenu";
-import { buildDemographicsPath, hasPendingDemographicQuestions } from "@/lib/demographics";
-import { DEMOGRAPHIC_SKIPS_COOKIE, readDemographicSkips } from "@/lib/demographic-skips";
-import { buildNotificationPreferencesPath, fetchNotificationPreferences, NOTIFICATION_SKIPS_COOKIE, readNotificationSkips } from "@/lib/notification-preferences";
+import {
+  buildDemographicsPath,
+  hasPendingDemographicQuestions,
+} from "@/lib/demographics";
+import {
+  DEMOGRAPHIC_SKIPS_COOKIE,
+  readDemographicSkips,
+} from "@/lib/demographic-skips";
+import { eyebrowClass, humorThemeStyle, panelClass } from "@/lib/humor-theme";
+import {
+  buildNotificationPreferencesPath,
+  fetchNotificationPreferences,
+  NOTIFICATION_SKIPS_COOKIE,
+  readNotificationSkips,
+} from "@/lib/notification-preferences";
 import { fetchPublicActiveStudyIdentities } from "@/lib/studies";
 import { createClient } from "@/lib/supabase/server";
-import { fetchStudyParticipations, isStudyCompleted } from "@/lib/study-participation";
+import {
+  fetchStudyParticipations,
+  isStudyCompleted,
+} from "@/lib/study-participation";
 import type { TablesUpdate } from "@/types/supabase";
 
 type Profile = {
@@ -42,32 +57,44 @@ export default async function Home({
   }
 
   const cookieStore = await cookies();
-  const skippedNotifications = readNotificationSkips(cookieStore.get(NOTIFICATION_SKIPS_COOKIE)?.value, user.id);
-  if ((await fetchNotificationPreferences(supabase, user.id, skippedNotifications)).pending.length) {
+  const skippedNotifications = readNotificationSkips(
+    cookieStore.get(NOTIFICATION_SKIPS_COOKIE)?.value,
+    user.id,
+  );
+  if (
+    (
+      await fetchNotificationPreferences(
+        supabase,
+        user.id,
+        skippedNotifications,
+      )
+    ).pending.length
+  ) {
     redirect(buildNotificationPreferencesPath("/"));
   }
 
   const skippedQuestionIds = readDemographicSkips(
     cookieStore.get(DEMOGRAPHIC_SKIPS_COOKIE)?.value,
-    user.id
+    user.id,
   );
 
-  if (await hasPendingDemographicQuestions(supabase, user.id, skippedQuestionIds)) {
+  if (
+    await hasPendingDemographicQuestions(supabase, user.id, skippedQuestionIds)
+  ) {
     redirect(buildDemographicsPath({ next: "/", skippedQuestionIds }));
   }
 
   const [
     { data: profileData },
     { studies: activeStudyIdentities, error: activeStudyIdentitiesError },
-  ] =
-    await Promise.all([
-      supabase
-        .from("profiles")
-        .select("first_name, last_name")
-        .eq("id", user.id)
-        .single(),
-      fetchPublicActiveStudyIdentities(supabase, studyNow),
-    ]);
+  ] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("first_name, last_name")
+      .eq("id", user.id)
+      .single(),
+    fetchPublicActiveStudyIdentities(supabase, studyNow),
+  ]);
 
   const profile = profileData as Profile | null;
 
@@ -89,13 +116,21 @@ export default async function Home({
   }
 
   if (activeStudyIdentitiesError) {
-    console.error("[Home] load active study identities failed", activeStudyIdentitiesError);
+    console.error(
+      "[Home] load active study identities failed",
+      activeStudyIdentitiesError,
+    );
   }
 
-  const { participations, error: participationError } = await fetchStudyParticipations(
-    supabase, user.id, activeStudyIdentities.map((study) => study.id)
+  const { participations, error: participationError } =
+    await fetchStudyParticipations(
+      supabase,
+      user.id,
+      activeStudyIdentities.map((study) => study.id),
+    );
+  const participationByStudy = new Map(
+    participations.map((row) => [row.study_id, row]),
   );
-  const participationByStudy = new Map(participations.map((row) => [row.study_id, row]));
   if (participationError) {
     console.error("[Home] load study participation failed", participationError);
   }
@@ -103,37 +138,51 @@ export default async function Home({
   return (
     <div
       id="home-root"
+      style={humorThemeStyle}
       className="crackd-page relative flex h-[100svh] min-h-[100svh] flex-col overflow-hidden px-4 pt-8 pb-24 text-[var(--foreground)] sm:px-6 sm:pt-12"
     >
+      <HomeTabs current="studies" />
       <main
         id="home-content"
         className="relative mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto overscroll-contain p-1"
       >
         {activeStudyIdentitiesError ? (
-          <div className="glass-panel rounded-2xl p-6 text-center sm:p-8">
+          <div className={`${panelClass} text-center`}>
             <h1 className="text-2xl font-bold text-[var(--error-text)]">
               We couldn&apos;t load studies
             </h1>
-            <p className="mt-3 text-sm text-[var(--muted)]">
+            <p className="mt-3 text-[17px] text-[var(--muted)]">
               Please refresh and try again.
             </p>
           </div>
         ) : (
           <div className="space-y-5 pb-4">
             {participationError ? (
-              <p role="alert" className="rounded-xl bg-[var(--error-bg)] px-4 py-3 text-sm text-[var(--error-text)]">
-                We couldn&apos;t load your study completion status. Please refresh to try again.
+              <p
+                role="alert"
+                className="rounded-xl bg-[var(--error-bg)] px-4 py-3 text-sm text-[var(--error-text)]"
+              >
+                We couldn&apos;t load your study completion status. Please
+                refresh to try again.
               </p>
             ) : null}
-            <section aria-labelledby="public-studies-heading" className="space-y-4">
-              <header className="glass-panel rounded-2xl p-6 sm:p-8">
-                <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[var(--soft)]">
-                  Humor Study
-                </p>
-                <h1 id="public-studies-heading" className="mt-2 text-2xl font-bold sm:text-3xl">
+            <section
+              aria-labelledby="public-studies-heading"
+              className="space-y-4"
+            >
+              <header className={panelClass}>
+                <p className={eyebrowClass}>Humor Study</p>
+                <h1
+                  id="public-studies-heading"
+                  className="mt-3 text-[1.75rem] font-normal leading-tight sm:text-[2rem]"
+                >
                   Active studies
                 </h1>
-                <p className="mt-3 leading-7 text-[var(--muted)]">
+                <span
+                  aria-hidden
+                  className="mt-3 block h-[3px] w-24 rounded-full bg-[var(--accent)]"
+                />
+                <p className="mt-5 text-[17px] leading-8 text-[var(--muted)]">
                   Choose a study to participate.
                 </p>
               </header>
@@ -142,16 +191,27 @@ export default async function Home({
                   {activeStudyIdentities.map((study) => {
                     const participation = participationByStudy.get(study.id);
                     const completed = isStudyCompleted(participation);
-                    const cardClassName = "glass-panel flex items-center justify-between gap-4 rounded-xl p-4 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]";
+                    const statusLabel = completed
+                      ? "Completed"
+                      : participation?.started_at
+                        ? "In progress"
+                        : "Active";
+                    const cardClassName =
+                      "flex items-center justify-between gap-4 rounded-xl border border-[var(--panel-border)] bg-white/[0.03] p-5 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]";
                     const contents = (
                       <>
                         <span className="min-w-0">
-                          <span className="block font-semibold">Study {study.id}</span>
-                          <span className="mt-2 block text-sm text-[var(--soft)]">
-                            {completed ? "Completed" : participation?.started_at ? "In progress" : "Active"}
+                          <span className="block text-lg font-semibold">
+                            Study {study.id}
+                          </span>
+                          <span className="mt-2 inline-block rounded-full border border-[var(--panel-border)] bg-[rgba(60,110,170,0.18)] px-3 py-0.5 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
+                            {statusLabel}
                           </span>
                         </span>
-                        <ArrowRightIcon aria-hidden className="h-5 w-5 shrink-0 text-[var(--accent-strong)]" />
+                        <ArrowRightIcon
+                          aria-hidden
+                          className="h-5 w-5 shrink-0 text-[var(--accent)]"
+                        />
                       </>
                     );
                     return (
@@ -168,90 +228,29 @@ export default async function Home({
                   })}
                 </ul>
               ) : (
-                <p className="glass-panel rounded-2xl p-6 text-[var(--muted)]">
-                  No active studies right now. You can manage optional new-study notifications in{" "}
-                  <Link href="/settings" className="font-semibold text-[var(--foreground)] underline underline-offset-2">
+                <p
+                  className={`${panelClass} text-[17px] leading-8 text-[var(--muted)]`}
+                >
+                  No active studies right now. You can manage optional new-study
+                  notifications in{" "}
+                  <Link
+                    href="/settings"
+                    className="font-semibold text-[var(--accent-strong)] underline underline-offset-4 hover:text-[var(--foreground)]"
+                  >
                     Settings
                   </Link>
                   .
                 </p>
               )}
             </section>
-            <section
-              aria-labelledby="study-purpose-heading"
-              className="glass-panel rounded-2xl p-6 sm:p-8"
-            >
-              <h2 id="study-purpose-heading" className="text-xl font-bold sm:text-2xl">
-                About this study
-              </h2>
-              <p className="mt-3 leading-7 text-[var(--muted)]">
-                Humor Study is part of academic research at Columbia University.
-                Participants view image-and-caption pairs and mark captions they
-                find funny. The goal is to learn more about how people respond to
-                humor; after completing a study, you can review a summary of your
-                activity.
-              </p>
-              <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
-                Participation is voluntary. This overview is not a research
-                consent form. See the{" "}
-                <Link href="/terms" className="underline underline-offset-2">
-                  Terms of Use
-                </Link>{" "}
-                and{" "}
-                <Link href="/privacy" className="underline underline-offset-2">
-                  Privacy Policy
-                </Link>{" "}
-                for more information.
-              </p>
-            </section>
-            <section
-              aria-labelledby="study-faq-heading"
-              className="glass-panel rounded-2xl p-6 sm:p-8"
-            >
-              <h2 id="study-faq-heading" className="text-xl font-bold sm:text-2xl">
-                Frequently asked questions
-              </h2>
-              <div className="mt-4 space-y-3">
-                <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
-                  <summary className="cursor-pointer font-semibold">
-                    How do I take part in a study?
-                  </summary>
-                  <p className="mt-3 leading-6 text-[var(--muted)]">
-                    Public studies appear here with their availability status.
-                    Open an active study to review captions and like the ones you find funny.
-                  </p>
-                </details>
-                <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
-                  <summary className="cursor-pointer font-semibold">
-                    Can I revisit a completed study?
-                  </summary>
-                  <p className="mt-3 leading-6 text-[var(--muted)]">
-                    Yes. Select a completed study to reopen its saved summary.
-                    Repeat versions of some studies may appear separately in this list.
-                  </p>
-                </details>
-                <details className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-4">
-                  <summary className="cursor-pointer font-semibold">
-                    How can I ask another question?
-                  </summary>
-                  <p className="mt-3 leading-6 text-[var(--muted)]">
-                    Write your question below. We&apos;ll prepare an email for you
-                    to review and send.
-                  </p>
-                </details>
-              </div>
-              <div className="mt-6 border-t border-[var(--panel-border)] pt-6">
-                <h3 className="text-lg font-semibold">Still have a question?</h3>
-                <p className="mt-2 mb-4 text-sm leading-6 text-[var(--muted)]">
-                  Send a question to the study team.
-                </p>
-                <StudyQuestionForm userEmail={user.email} />
-              </div>
-            </section>
           </div>
         )}
       </main>
-      <AccountMenu displayName={displayName} email={user.email} signOutAction={signOut} />
+      <AccountMenu
+        displayName={displayName}
+        email={user.email}
+        signOutAction={signOut}
+      />
     </div>
   );
 }
@@ -270,53 +269,28 @@ function CompleteProfileForm({
   return (
     <div
       id="profile-complete-root"
+      style={humorThemeStyle}
       className="relative flex h-[100svh] min-h-[100svh] items-start justify-center overflow-hidden px-4 py-10 text-[var(--foreground)] sm:items-center sm:px-6 sm:py-16"
     >
       <div
-        id="profile-bg-shell"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-      >
-        <div
-          id="profile-bg-orb-1"
-          className="absolute -left-16 top-10 h-64 w-64 rounded-full bg-amber-500/25 blur-[110px] animate-orb"
-        />
-        <div
-          id="profile-bg-orb-2"
-          className="absolute bottom-6 right-8 h-56 w-56 rounded-full bg-yellow-300/20 blur-[110px] animate-orb-reverse"
-        />
-        <div
-          id="profile-bg-orb-3"
-          className="absolute left-12 top-1/2 h-60 w-60 -translate-y-1/2 rounded-full bg-amber-300/20 blur-[100px] animate-orb-sway"
-        />
-        <div
-          id="profile-bg-grid"
-          className="absolute inset-0 bg-[radial-gradient(circle_at_18%_20%,rgba(251,191,36,0.12),transparent_42%),radial-gradient(circle_at_80%_12%,rgba(253,224,71,0.12),transparent_35%)] animate-grid-drift"
-        />
-      </div>
-
-      <div
         id="profile-complete-card"
-        className="relative w-full max-w-2xl rounded-3xl border border-[var(--panel-border)] bg-[var(--card-surface)] p-8 shadow-[var(--panel-shadow)] backdrop-blur-sm animate-card-rise sm:p-10 max-h-[calc(100svh-4rem)] overflow-y-auto sm:max-h-none"
+        className="relative w-full max-w-2xl rounded-3xl border border-[var(--panel-border)] bg-[var(--card-surface)] p-8 shadow-[var(--panel-shadow)] backdrop-blur-sm sm:p-10 max-h-[calc(100svh-4rem)] overflow-y-auto sm:max-h-none"
       >
         <div
           id="profile-card-topline"
-          className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[var(--accent)] via-[var(--accent-strong)] to-[var(--accent)] animate-shine"
-        />
-        <div
-          id="profile-card-topglow"
-          className="absolute -left-16 top-0 h-28 w-28 rounded-full bg-amber-500/15 blur-3xl"
+          className="absolute inset-x-0 top-0 h-1 bg-[var(--accent)]"
         />
         <div id="profile-card-body" className="space-y-7 relative">
           <header className="space-y-2">
-            <p className="text-sm uppercase tracking-[0.2em] text-[var(--soft)]">
-              Welcome
-            </p>
-            <h1 className="text-3xl font-extrabold leading-tight sm:text-4xl">
-              <span className="bg-gradient-to-r from-amber-100 via-amber-300 to-yellow-200 bg-clip-text text-transparent animate-text-shimmer">
-                Tell us who you are
-              </span>
+            <p className={eyebrowClass}>Welcome</p>
+            <h1 className="text-[1.75rem] font-normal leading-tight sm:text-[2rem]">
+              Tell us who you are
             </h1>
-            <p className="text-sm text-[var(--muted)] sm:text-base">
+            <span
+              aria-hidden
+              className="block h-[3px] w-24 rounded-full bg-[var(--accent)]"
+            />
+            <p className="pt-3 text-[17px] leading-8 text-[var(--muted)]">
               We need your first and last name before you can enter. You&apos;re
               signed in as {userEmail ?? "your account"}.
             </p>
@@ -327,7 +301,11 @@ function CompleteProfileForm({
             ) : null}
           </header>
 
-          <form id="profile-name-form" action={updateProfileName} className="space-y-4">
+          <form
+            id="profile-name-form"
+            action={updateProfileName}
+            className="space-y-4"
+          >
             <div id="profile-name-grid" className="grid gap-4 sm:grid-cols-2">
               <label className="block text-sm font-semibold text-[var(--foreground)]">
                 First name
@@ -359,7 +337,7 @@ function CompleteProfileForm({
               <SubmitButton
                 formAction={updateProfileName}
                 pendingLabel="Saving…"
-                className="w-full rounded-xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-[var(--accent-contrast)] shadow-lg shadow-[0_15px_40px_-20px_rgba(245,158,11,0.55)] transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] sm:w-auto"
+                className="w-full rounded-xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-[var(--accent-contrast)] shadow-lg shadow-[0_15px_40px_-20px_rgba(127,180,234,0.55)] transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] sm:w-auto"
               >
                 Save and continue
               </SubmitButton>
@@ -405,7 +383,8 @@ async function updateProfileName(formData: FormData) {
 
   if (first.length < 2 || last.length < 2) {
     redirect(
-      "/?message=" + encodeURIComponent("Please enter a valid first and last name.")
+      "/?message=" +
+        encodeURIComponent("Please enter a valid first and last name."),
     );
   }
 
@@ -422,7 +401,7 @@ async function updateProfileName(formData: FormData) {
   if (error) {
     redirect(
       "/?message=" +
-        encodeURIComponent("We could not save your name. Please try again.")
+        encodeURIComponent("We could not save your name. Please try again."),
     );
   }
 

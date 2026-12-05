@@ -10,12 +10,16 @@ import { CompleteProfileForm } from "@/components/CompleteProfileForm";
 import { PrivateStudyDisclaimer } from "@/components/PrivateStudyDisclaimer";
 import { StudyEasterEgg } from "@/components/StudyEasterEgg";
 import { resolveStudyCaptionImageUrl } from "@/lib/caption-images";
+import { humorThemeStyle } from "@/lib/humor-theme";
 import {
   fetchInitialActiveStudyCaptions,
   resolveNumericStudy,
 } from "@/lib/studies";
 import { createClient } from "@/lib/supabase/server";
-import { fetchStudyParticipations, isStudyCompleted } from "@/lib/study-participation";
+import {
+  fetchStudyParticipations,
+  isStudyCompleted,
+} from "@/lib/study-participation";
 
 type PageParams = Promise<{
   studyId: string;
@@ -77,16 +81,24 @@ export default async function NumericStudyPage({
     notFound();
   }
 
-  const { participations, error: participationError } = await fetchStudyParticipations(
-    supabase, user.id, [studyResult.study.id]
-  );
+  const { participations, error: participationError } =
+    await fetchStudyParticipations(supabase, user.id, [studyResult.study.id]);
   const participation = participations[0] ?? null;
   if (participationError) {
-    console.error("[NumericStudyPage] load participation failed", participationError);
+    console.error(
+      "[NumericStudyPage] load participation failed",
+      participationError,
+    );
   }
 
-  if (studyResult.status === "expired" && !isStudyCompleted(participation) && !participationError) {
-    return <ExpiredStudyPage isPrivate={studyResult.study.is_private === true} />;
+  if (
+    studyResult.status === "expired" &&
+    !isStudyCompleted(participation) &&
+    !participationError
+  ) {
+    return (
+      <ExpiredStudyPage isPrivate={studyResult.study.is_private === true} />
+    );
   }
 
   const currentPath = `/study/${studyResult.study.id}`;
@@ -114,7 +126,8 @@ export default async function NumericStudyPage({
     .join(" ")
     .trim();
   const displayName = fullName || user.email || "your account";
-  const skipCaptions = Boolean(participationError) || isStudyCompleted(participation);
+  const skipCaptions =
+    Boolean(participationError) || isStudyCompleted(participation);
   const {
     captionOrder,
     captions: initialCaptions,
@@ -143,6 +156,7 @@ export default async function NumericStudyPage({
   return (
     <div
       id="numeric-study-root"
+      style={humorThemeStyle}
       className="crackd-page relative flex h-[100svh] min-h-[100svh] flex-col overflow-hidden px-4 py-3 text-[var(--foreground)] sm:px-6 sm:py-4"
     >
       {studyResult.study.is_private === true ? (
@@ -173,7 +187,9 @@ export default async function NumericStudyPage({
         signOutAction={signOut}
       />
       {profile.is_superadmin ? (
-        <StudyEasterEgg revealText={`study ${studyResult.study.id} | ${slug}`} />
+        <StudyEasterEgg
+          revealText={`study ${studyResult.study.id} | ${slug}`}
+        />
       ) : null}
     </div>
   );
@@ -186,7 +202,7 @@ function StudyNavigation() {
         href="/"
         aria-label="Back to studies"
         title="Back to studies"
-        className="flex h-14 w-14 items-center justify-center rounded-full text-[var(--foreground)] transition hover:bg-[var(--surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
+        className="flex h-14 w-14 items-center justify-center rounded-full text-[var(--accent)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--accent-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
       >
         <ArrowLeftIcon aria-hidden className="h-9 w-9" />
       </Link>
@@ -196,11 +212,16 @@ function StudyNavigation() {
 
 function ExpiredStudyPage({ isPrivate }: { isPrivate: boolean }) {
   return (
-    <main className="crackd-page flex h-[100svh] min-h-[100svh] flex-col overflow-hidden px-4 py-3 text-[var(--foreground)] sm:px-6 sm:py-4">
+    <main
+      style={humorThemeStyle}
+      className="crackd-page flex h-[100svh] min-h-[100svh] flex-col overflow-hidden px-4 py-3 text-[var(--foreground)] sm:px-6 sm:py-4"
+    >
       {isPrivate ? <PrivateStudyDisclaimer /> : null}
       <StudyNavigation />
       <div className="flex min-h-0 flex-1 items-center justify-center text-center">
-        <p className="text-sm">sorry, this study is expired!</p>
+        <p className="text-[17px] text-[var(--muted)]">
+          sorry, this study is expired!
+        </p>
       </div>
     </main>
   );

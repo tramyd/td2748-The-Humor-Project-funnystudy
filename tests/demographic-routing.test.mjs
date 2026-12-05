@@ -336,6 +336,10 @@ function createScenario({
     "@/lib/demographic-skips": skips,
     "@/app/profile-actions": { signOut: async () => {} },
     "@/components/AccountMenu": { AccountMenu: NullComponent },
+    "@/components/HomeTabs": loadModule("src/components/HomeTabs.tsx"),
+    "@/components/StudyInformationContent": loadModule("src/components/StudyInformationContent.tsx", {
+      "@/components/StudyQuestionForm": loadModule("src/components/StudyQuestionForm.tsx"),
+    }),
     "@/components/LocalDateTime": loadModule("src/components/LocalDateTime.tsx"),
     "@/components/StudyQuestionForm": loadModule("src/components/StudyQuestionForm.tsx"),
     "@/components/CompleteProfileForm": { CompleteProfileForm: NullComponent },
@@ -366,6 +370,7 @@ function createScenario({
   });
   return {
     home: loadModule("src/app/page.tsx", imports).default,
+    information: loadModule("src/app/study-information/page.tsx", imports).default,
     study: loadModule("src/app/study/[studyId]/page.tsx", imports).default,
     activeStudies: (now) => studiesModule.fetchPublicActiveStudyIdentities(client, now),
     survey: loadModule("src/app/demographics/page.tsx", imports).default,
@@ -510,9 +515,8 @@ test("home lists only active public studies without displaying dates and loads c
   assert.doesNotMatch(html, /study-1|Description for study 1/);
   assert.doesNotMatch(html, /dateTime=|Start:|End:|UTC/);
   assert.deepEqual([...html.matchAll(/href="(\/study\/\d+)"/g)].map((match) => match[1]), ["/study/1", "/study/5"]);
-  assert.ok(html.indexOf("About this study") > html.indexOf('href="/study/1"'));
-  assert.match(html, /Frequently asked questions/);
-  assert.match(html, /name="question"/);
+  assert.match(html, /href="\/study-information"/);
+  assert.doesNotMatch(html, /About this study|Frequently asked questions|name="question"/);
   assert.equal(scenario.studyLoads, 1);
   assert.deepEqual(scenario.captionLoads, [], "captions only load after choosing a study");
 
@@ -542,17 +546,43 @@ test("upcoming and expired studies are hidden without deleting their database re
   assert.doesNotMatch(html, /href="\/study\//);
 });
 
-test("the no-active-studies page shows the study purpose and question form", async () => {
+test("the no-active-studies page stays focused on studies and links to study information", async () => {
   const scenario = createScenario({
     answered: [1, 2],
     studies: [],
   });
   const html = renderToStaticMarkup(await scenario.home({}));
   assert.match(html, /No active studies right now/);
+  assert.match(html, /href="\/study-information"/);
+  assert.doesNotMatch(html, /About this study|Frequently asked questions|name="question"/);
+});
+
+test("study information page contains the study overview, FAQ, and question form", async () => {
+  const scenario = createScenario({ answered: [1, 2], studies: [] });
+  const html = renderToStaticMarkup(await scenario.information());
+  assert.match(html, /href="\/"/);
   assert.match(html, /About this study/);
   assert.match(html, /Frequently asked questions/);
   assert.match(html, /name="question"/);
   assert.match(html, /Prepare question email/);
+});
+
+test("study information page preserves notification and demographic onboarding", async () => {
+  const notifications = createScenario({
+    notificationPreferences: { notify_new_study_email: null },
+  });
+  await assert.rejects(
+    notifications.information(),
+    (error) => error instanceof Redirect && error.path.startsWith("/notification-preferences?") &&
+      error.path.includes(encodeURIComponent("/study-information"))
+  );
+
+  const demographics = createScenario({ answered: [1] });
+  await assert.rejects(
+    demographics.information(),
+    (error) => error instanceof Redirect && error.path.startsWith("/demographics?") &&
+      error.path.includes(encodeURIComponent("/study-information"))
+  );
 });
 
 test("active study windows include their boundaries and allow an open start or end", async () => {
