@@ -62,7 +62,7 @@ export function AccountMenu({
         aria-label={open ? "Close menu" : "Open menu"}
         aria-expanded={open}
         aria-controls={panelId}
-        className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] shadow-[0_20px_45px_-20px_rgba(245,158,11,0.75)] transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
+        className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] shadow-[0_20px_45px_-20px_rgba(59,130,246,0.75)] transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
         onClick={() => setOpen((prev) => !prev)}
       >
         {open ? (
@@ -124,7 +124,7 @@ export function AccountMenu({
                     aria-pressed={selected}
                     className={`flex h-11 w-11 items-center justify-center rounded-xl border text-[var(--foreground)] transition hover:-translate-y-0.5 ${
                       selected
-                        ? "border-[var(--accent-strong)] bg-[var(--surface-muted)] shadow-[0_14px_36px_-16px_rgba(245,158,11,0.5)]"
+                        ? "border-[var(--accent-strong)] bg-[var(--surface-muted)] shadow-[0_14px_36px_-16px_rgba(59,130,246,0.5)]"
                         : "border-[var(--panel-border)] bg-[var(--surface-muted)]"
                     }`}
                     onClick={() => setTheme(option.id)}
@@ -150,7 +150,7 @@ export function AccountMenu({
               <SubmitButton
                 role="menuitem"
                 pendingLabel="Signing out…"
-                className="w-full rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--accent-contrast)] shadow-lg shadow-[0_12px_32px_-14px_rgba(245,158,11,0.45)] transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
+                className="w-full rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--accent-contrast)] shadow-lg shadow-[0_12px_32px_-14px_rgba(59,130,246,0.45)] transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
               >
                 Sign out
               </SubmitButton>

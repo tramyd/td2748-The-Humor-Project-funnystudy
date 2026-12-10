@@ -15,14 +15,17 @@ import {
   DEMOGRAPHIC_SKIPS_COOKIE,
   readDemographicSkips,
 } from "@/lib/demographic-skips";
-import { eyebrowClass, humorThemeStyle, panelClass } from "@/lib/humor-theme";
+import { eyebrowClass, panelClass } from "@/lib/humor-theme";
 import {
   buildNotificationPreferencesPath,
   fetchNotificationPreferences,
   NOTIFICATION_SKIPS_COOKIE,
   readNotificationSkips,
 } from "@/lib/notification-preferences";
-import { fetchPublicActiveStudyIdentities } from "@/lib/studies";
+import {
+  fetchPublicActiveStudyIdentities,
+  fetchStudyCardSummaries,
+} from "@/lib/studies";
 import { createClient } from "@/lib/supabase/server";
 import {
   fetchStudyParticipations,
@@ -122,23 +125,27 @@ export default async function Home({
     );
   }
 
-  const { participations, error: participationError } =
-    await fetchStudyParticipations(
-      supabase,
-      user.id,
-      activeStudyIdentities.map((study) => study.id),
-    );
+  const activeStudyIds = activeStudyIdentities.map((study) => study.id);
+  const [
+    { participations, error: participationError },
+    { summaries: studyCardSummaries, error: studyCardSummariesError },
+  ] = await Promise.all([
+    fetchStudyParticipations(supabase, user.id, activeStudyIds),
+    fetchStudyCardSummaries(supabase, user.id, activeStudyIds),
+  ]);
   const participationByStudy = new Map(
     participations.map((row) => [row.study_id, row]),
   );
   if (participationError) {
     console.error("[Home] load study participation failed", participationError);
   }
+  if (studyCardSummariesError) {
+    console.error("[Home] load study card summaries failed", studyCardSummariesError);
+  }
 
   return (
     <div
       id="home-root"
-      style={humorThemeStyle}
       className="crackd-page relative flex h-[100svh] min-h-[100svh] flex-col overflow-hidden px-4 pt-8 pb-24 text-[var(--foreground)] sm:px-6 sm:pt-12"
     >
       <HomeTabs current="studies" />
@@ -191,9 +198,31 @@ export default async function Home({
                   {activeStudyIdentities.map((study) => {
                     const participation = participationByStudy.get(study.id);
                     const completed = isStudyCompleted(participation);
+                    const summary = studyCardSummaries[study.id];
+                    const captionCount = summary?.captionCount ?? 0;
+                    const viewedCaptionCount = summary?.viewedCaptionCount ?? 0;
+                    const progressPercent =
+                      captionCount > 0
+                        ? Math.round((viewedCaptionCount / captionCount) * 100)
+                        : 0;
+                    const remainingCount = Math.max(
+                      0,
+                      captionCount - viewedCaptionCount,
+                    );
+                    const remainingMinutes =
+                      remainingCount > 0
+                        ? Math.max(1, Math.ceil((remainingCount * 8) / 60))
+                        : 0;
+                    const resumeCaptionNumber =
+                      captionCount > 0
+                        ? Math.min(captionCount, viewedCaptionCount + 1)
+                        : null;
+                    const inProgress = Boolean(
+                      participation?.started_at && !participation.ended_at,
+                    );
                     const statusLabel = completed
                       ? "Completed"
-                      : participation?.started_at
+                      : inProgress
                         ? "In progress"
                         : "Active";
                     const cardClassName =
@@ -204,9 +233,52 @@ export default async function Home({
                           <span className="block text-lg font-semibold">
                             Study {study.id}
                           </span>
-                          <span className="mt-2 inline-block rounded-full border border-[var(--panel-border)] bg-[rgba(60,110,170,0.18)] px-3 py-0.5 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
-                            {statusLabel}
-                          </span>
+                          <p className="mt-1.5 line-clamp-2 text-sm leading-5 text-[var(--muted)]">
+                            {study.description?.trim() ||
+                              "View caption and image pairs and choose whether each one is funny."}
+                          </p>
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <span className="inline-block rounded-full border border-[var(--panel-border)] bg-[rgba(60,110,170,0.18)] px-3 py-0.5 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--muted)]">
+                              {statusLabel}
+                            </span>
+                            {captionCount > 0 ? (
+                              <>
+                                <span className="text-xs text-[var(--soft)]">
+                                  {captionCount.toLocaleString("en-US")} captions
+                                </span>
+                                <span className="text-xs text-[var(--soft)]">
+                                  About {summary?.estimatedMinutes ?? 1} min
+                                </span>
+                              </>
+                            ) : null}
+                          </div>
+                          {inProgress ? (
+                            <div className="mt-3">
+                              <p className="text-xs font-semibold text-[var(--accent-strong)]">
+                                {resumeCaptionNumber
+                                  ? `Resume at caption ${resumeCaptionNumber}`
+                                  : "Resume study"}
+                                {" · "}
+                                {progressPercent}% complete
+                                {remainingMinutes > 0
+                                  ? ` · About ${remainingMinutes} min remaining`
+                                  : ""}
+                              </p>
+                              <div
+                                role="progressbar"
+                                aria-label={`Study ${study.id} progress`}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={progressPercent}
+                                className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--surface-muted)]"
+                              >
+                                <div
+                                  className="h-full rounded-full bg-[var(--accent)]"
+                                  style={{ width: `${progressPercent}%` }}
+                                />
+                              </div>
+                            </div>
+                          ) : null}
                         </span>
                         <ArrowRightIcon
                           aria-hidden
@@ -269,7 +341,6 @@ function CompleteProfileForm({
   return (
     <div
       id="profile-complete-root"
-      style={humorThemeStyle}
       className="relative flex h-[100svh] min-h-[100svh] items-start justify-center overflow-hidden px-4 py-10 text-[var(--foreground)] sm:items-center sm:px-6 sm:py-16"
     >
       <div

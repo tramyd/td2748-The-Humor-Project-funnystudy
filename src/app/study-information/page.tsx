@@ -14,7 +14,6 @@ import {
   DEMOGRAPHIC_SKIPS_COOKIE,
   readDemographicSkips,
 } from "@/lib/demographic-skips";
-import { humorThemeStyle } from "@/lib/humor-theme";
 import {
   buildNotificationPreferencesPath,
   fetchNotificationPreferences,
@@ -82,7 +81,6 @@ export default async function StudyInformationPage() {
 
   return (
     <div
-      style={humorThemeStyle}
       className="crackd-page relative flex h-[100svh] min-h-[100svh] flex-col overflow-hidden px-4 pt-8 pb-24 text-[var(--foreground)] sm:px-6 sm:pt-12"
     >
       <HomeTabs current="information" />

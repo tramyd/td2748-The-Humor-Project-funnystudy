@@ -54,6 +54,12 @@ export type StudyRow = {
   start_datetime_utc: string | null;
 };
 
+export type StudyCardSummary = {
+  captionCount: number;
+  estimatedMinutes: number;
+  viewedCaptionCount: number;
+};
+
 export type ViewerActiveStudyCaption = ActiveStudyCaption & {
   is_disliked: boolean;
   is_liked: boolean;
@@ -146,6 +152,123 @@ export async function fetchPublicActiveStudyIdentities(
   }
 
   return { error: null, studies: (data ?? []) as StudyRow[] };
+}
+
+export async function fetchStudyCardSummaries(
+  supabase: SupabaseClient,
+  profileId: string,
+  studyIds: readonly number[]
+): Promise<{
+  error: PostgrestError | null;
+  summaries: Record<number, StudyCardSummary>;
+}> {
+  if (studyIds.length === 0) {
+    return { error: null, summaries: {} };
+  }
+
+  const PAGE_SIZE = 1000;
+  const mappingIdsByStudy = new Map<number, Set<number>>();
+  const captionIdsByStudy = new Map<number, Set<string>>();
+  const captionIdByMappingId = new Map<number, string>();
+
+  studyIds.forEach((studyId) => {
+    mappingIdsByStudy.set(studyId, new Set<number>());
+    captionIdsByStudy.set(studyId, new Set<string>());
+  });
+
+  let from = 0;
+  while (true) {
+    const { data, error } = await supabase
+      .from("study_caption_mappings")
+      .select("id, caption_id, study_id")
+      .in("study_id", studyIds)
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) {
+      return { error, summaries: {} };
+    }
+
+    const rows = (data ?? []) as Array<{
+      id: number;
+      caption_id: string;
+      study_id: number;
+    }>;
+
+    rows.forEach((row) => {
+      mappingIdsByStudy.get(row.study_id)?.add(row.id);
+      if (typeof row.caption_id === "string" && row.caption_id.length > 0) {
+        captionIdsByStudy.get(row.study_id)?.add(row.caption_id);
+        captionIdByMappingId.set(row.id, row.caption_id);
+      }
+    });
+
+    if (rows.length < PAGE_SIZE) {
+      break;
+    }
+    from += PAGE_SIZE;
+  }
+
+  const viewedMappingIdsByStudy = new Map<number, Set<number>>();
+  studyIds.forEach((studyId) => {
+    viewedMappingIdsByStudy.set(studyId, new Set<number>());
+  });
+
+  for (const [studyId, mappingIds] of mappingIdsByStudy) {
+    const mappingIdList = Array.from(mappingIds);
+    for (let offset = 0; offset < mappingIdList.length; offset += 500) {
+      const chunk = mappingIdList.slice(offset, offset + 500);
+      if (chunk.length === 0) continue;
+
+      const [voteResult, navigationResult] = await Promise.all([
+        supabase
+          .from("study_caption_vote_events")
+          .select("study_caption_mapping_id")
+          .eq("profile_id", profileId)
+          .in("study_caption_mapping_id", chunk),
+        supabase
+          .from("study_caption_navigation_events")
+          .select("study_caption_mapping_id")
+          .eq("profile_id", profileId)
+          .in("study_caption_mapping_id", chunk),
+      ]);
+
+      if (voteResult.error) return { error: voteResult.error, summaries: {} };
+      if (navigationResult.error) {
+        return { error: navigationResult.error, summaries: {} };
+      }
+
+      [...(voteResult.data ?? []), ...(navigationResult.data ?? [])].forEach(
+        (row) => {
+          if (
+            typeof row.study_caption_mapping_id === "number" &&
+            mappingIds.has(row.study_caption_mapping_id)
+          ) {
+            viewedMappingIdsByStudy.get(studyId)?.add(row.study_caption_mapping_id);
+          }
+        }
+      );
+    }
+  }
+
+  const summaries: Record<number, StudyCardSummary> = {};
+  studyIds.forEach((studyId) => {
+    const captionCount = captionIdsByStudy.get(studyId)?.size ?? 0;
+    const viewedCaptionIds = new Set<string>();
+    viewedMappingIdsByStudy.get(studyId)?.forEach((mappingId) => {
+      const captionId = captionIdByMappingId.get(mappingId);
+      if (captionId) viewedCaptionIds.add(captionId);
+    });
+    const viewedCaptionCount = viewedCaptionIds.size;
+
+    summaries[studyId] = {
+      captionCount,
+      estimatedMinutes: Math.max(1, Math.ceil((captionCount * 8) / 60)),
+      viewedCaptionCount: Math.min(viewedCaptionCount, captionCount),
+    };
+  });
+
+  return { error: null, summaries };
 }
 
 async function fetchSavedCaptionIdsForProfile(

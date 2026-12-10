@@ -50,7 +50,7 @@ export function GoogleSignInForm({ next, icon }: { next: string; icon: ReactNode
         type="submit"
         disabled={pending}
         aria-busy={pending}
-        className="group flex w-full items-center justify-center gap-3 rounded-2xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-[var(--accent-contrast)] shadow-lg shadow-[0_15px_40px_-20px_rgba(245,158,11,0.55)] transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
+        className="group flex w-full items-center justify-center gap-3 rounded-2xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-[var(--accent-contrast)] shadow-lg shadow-[0_15px_40px_-20px_rgba(59,130,246,0.55)] transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
       >
         <ButtonContent pending={pending} pendingLabel="Connecting to Google…">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--foreground)] ring-1 ring-[var(--panel-border)] shadow-inner shadow-black/40">

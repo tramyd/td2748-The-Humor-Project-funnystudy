@@ -26,19 +26,19 @@ export function CompleteProfileForm({
       >
         <div
           id="profile-bg-orb-1"
-          className="absolute -left-16 top-10 h-64 w-64 rounded-full bg-amber-500/25 blur-[110px] animate-orb"
+          className="absolute -left-16 top-10 h-64 w-64 rounded-full bg-blue-500/25 blur-[110px] animate-orb"
         />
         <div
           id="profile-bg-orb-2"
-          className="absolute bottom-6 right-8 h-56 w-56 rounded-full bg-yellow-300/20 blur-[110px] animate-orb-reverse"
+          className="absolute bottom-6 right-8 h-56 w-56 rounded-full bg-sky-300/20 blur-[110px] animate-orb-reverse"
         />
         <div
           id="profile-bg-orb-3"
-          className="absolute left-12 top-1/2 h-60 w-60 -translate-y-1/2 rounded-full bg-amber-300/20 blur-[100px] animate-orb-sway"
+          className="absolute left-12 top-1/2 h-60 w-60 -translate-y-1/2 rounded-full bg-cyan-300/20 blur-[100px] animate-orb-sway"
         />
         <div
           id="profile-bg-grid"
-          className="absolute inset-0 bg-[radial-gradient(circle_at_18%_20%,rgba(251,191,36,0.12),transparent_42%),radial-gradient(circle_at_80%_12%,rgba(253,224,71,0.12),transparent_35%)] animate-grid-drift"
+          className="absolute inset-0 bg-[radial-gradient(circle_at_18%_20%,rgba(59,130,246,0.12),transparent_42%),radial-gradient(circle_at_80%_12%,rgba(56,189,248,0.12),transparent_35%)] animate-grid-drift"
         />
       </div>
 
@@ -52,7 +52,7 @@ export function CompleteProfileForm({
         />
         <div
           id="profile-card-topglow"
-          className="absolute -left-16 top-0 h-28 w-28 rounded-full bg-amber-500/15 blur-3xl"
+          className="absolute -left-16 top-0 h-28 w-28 rounded-full bg-blue-500/15 blur-3xl"
         />
         <div id="profile-card-body" className="relative space-y-7">
           <header className="space-y-2">
@@ -60,7 +60,7 @@ export function CompleteProfileForm({
               Welcome
             </p>
             <h1 className="text-3xl font-extrabold leading-tight sm:text-4xl">
-              <span className="bg-gradient-to-r from-amber-100 via-amber-300 to-yellow-200 bg-clip-text text-transparent animate-text-shimmer">
+              <span className="bg-gradient-to-r from-sky-100 via-blue-300 to-cyan-200 bg-clip-text text-transparent animate-text-shimmer">
                 Tell us who you are
               </span>
             </h1>
@@ -85,7 +85,7 @@ export function CompleteProfileForm({
                   defaultValue={initialFirst}
                   required
                   minLength={2}
-                  className="mt-2 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-base text-[var(--foreground)] shadow-inner outline-none ring-1 ring-[var(--input-border)] transition focus:ring-2 focus:ring-[var(--input-ring)]"
+                  className="mt-2 w-full rounded-xl border border-[var(--input-border)] bg-white px-4 py-3 text-base text-[#102033] shadow-inner outline-none ring-1 ring-[var(--input-border)] transition placeholder:text-slate-500 focus:ring-2 focus:ring-[var(--input-ring)]"
                   placeholder="Jane"
                 />
               </label>
@@ -96,7 +96,7 @@ export function CompleteProfileForm({
                   defaultValue={initialLast}
                   required
                   minLength={2}
-                  className="mt-2 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-base text-[var(--foreground)] shadow-inner outline-none ring-1 ring-[var(--input-border)] transition focus:ring-2 focus:ring-[var(--input-ring)]"
+                  className="mt-2 w-full rounded-xl border border-[var(--input-border)] bg-white px-4 py-3 text-base text-[#102033] shadow-inner outline-none ring-1 ring-[var(--input-border)] transition placeholder:text-slate-500 focus:ring-2 focus:ring-[var(--input-ring)]"
                   placeholder="Doe"
                 />
               </label>
@@ -108,7 +108,7 @@ export function CompleteProfileForm({
               <SubmitButton
                 formAction={updateProfileName}
                 pendingLabel="Saving…"
-                className="w-full rounded-xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-[var(--accent-contrast)] shadow-lg shadow-[0_15px_40px_-20px_rgba(245,158,11,0.55)] transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] sm:w-auto"
+                className="w-full rounded-xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-[var(--accent-contrast)] shadow-lg shadow-[0_15px_40px_-20px_rgba(59,130,246,0.55)] transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] sm:w-auto"
               >
                 Save and continue
               </SubmitButton>

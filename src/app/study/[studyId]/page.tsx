@@ -10,7 +10,6 @@ import { CompleteProfileForm } from "@/components/CompleteProfileForm";
 import { PrivateStudyDisclaimer } from "@/components/PrivateStudyDisclaimer";
 import { StudyEasterEgg } from "@/components/StudyEasterEgg";
 import { resolveStudyCaptionImageUrl } from "@/lib/caption-images";
-import { humorThemeStyle } from "@/lib/humor-theme";
 import {
   fetchInitialActiveStudyCaptions,
   resolveNumericStudy,
@@ -156,7 +155,6 @@ export default async function NumericStudyPage({
   return (
     <div
       id="numeric-study-root"
-      style={humorThemeStyle}
       className="crackd-page relative flex h-[100svh] min-h-[100svh] flex-col overflow-hidden px-4 py-3 text-[var(--foreground)] sm:px-6 sm:py-4"
     >
       {studyResult.study.is_private === true ? (
@@ -213,7 +211,6 @@ function StudyNavigation() {
 function ExpiredStudyPage({ isPrivate }: { isPrivate: boolean }) {
   return (
     <main
-      style={humorThemeStyle}
       className="crackd-page flex h-[100svh] min-h-[100svh] flex-col overflow-hidden px-4 py-3 text-[var(--foreground)] sm:px-6 sm:py-4"
     >
       {isPrivate ? <PrivateStudyDisclaimer /> : null}

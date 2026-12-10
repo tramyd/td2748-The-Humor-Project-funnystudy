@@ -52,7 +52,7 @@ export function ThemeMenu() {
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] shadow-[0_20px_45px_-20px_rgba(245,158,11,0.75)] transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
+        className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] shadow-[0_20px_45px_-20px_rgba(59,130,246,0.75)] transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
         onClick={() => setOpen((prev) => !prev)}
       >
         {open ? <XMarkIcon className="h-7 w-7" aria-hidden /> : <UserCircleIcon className="h-7 w-7" aria-hidden />}
@@ -93,7 +93,7 @@ export function ThemeMenu() {
                   aria-pressed={selected}
                   className={`flex h-11 w-11 items-center justify-center rounded-xl border text-[var(--foreground)] transition hover:-translate-y-0.5 ${
                     selected
-                      ? "border-[var(--accent-strong)] bg-[var(--surface-muted)] shadow-[0_14px_36px_-16px_rgba(245,158,11,0.5)]"
+                      ? "border-[var(--accent-strong)] bg-[var(--surface-muted)] shadow-[0_14px_36px_-16px_rgba(59,130,246,0.5)]"
                       : "border-[var(--panel-border)] bg-[var(--surface-muted)]"
                   }`}
                   onClick={() => setTheme(option.id)}

@@ -84,7 +84,7 @@ export function ThemeSelector({
               aria-pressed={selected}
               className={`flex h-11 flex-1 min-w-[88px] items-center justify-center gap-2 rounded-xl border text-sm font-semibold text-[var(--foreground)] transition hover:-translate-y-0.5 ${
                 selected
-                  ? "border-[var(--accent-strong)] bg-[var(--card-surface)] shadow-[0_14px_36px_-16px_rgba(245,158,11,0.5)]"
+                  ? "border-[var(--accent-strong)] bg-[var(--card-surface)] shadow-[0_14px_36px_-16px_rgba(59,130,246,0.5)]"
                   : "border-[var(--panel-border)] bg-[var(--surface-muted)]"
               }`}
               onClick={() => setTheme(option.id)}

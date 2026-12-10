@@ -1474,8 +1474,8 @@ function StudyStartPage({ onStart, pending, hasStarted }: {
     <div className="flex min-h-0 w-full max-w-xl flex-1 items-center sm:max-w-2xl">
       <div data-native-scroll-region="true" className="glass-panel relative max-h-full w-full overflow-y-auto overscroll-contain rounded-[28px] border border-[var(--panel-border)] bg-[var(--vote-panel-surface)] p-6 text-left text-[var(--foreground)] shadow-[var(--vote-panel-shadow)] sm:p-8">
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute -left-20 top-8 h-36 w-36 rounded-full bg-amber-300/14 blur-3xl" />
-          <div className="absolute right-0 bottom-0 h-44 w-44 translate-x-[20%] translate-y-[20%] rounded-full bg-yellow-200/12 blur-3xl" />
+          <div className="absolute -left-20 top-8 h-36 w-36 rounded-full bg-blue-300/14 blur-3xl" />
+          <div className="absolute right-0 bottom-0 h-44 w-44 translate-x-[20%] translate-y-[20%] rounded-full bg-sky-200/12 blur-3xl" />
           <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[var(--accent)] to-transparent" />
         </div>
         <div className="relative flex flex-col gap-4 sm:gap-5">

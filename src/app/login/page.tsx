@@ -2,7 +2,7 @@ import { ThemeMenu } from "@/components/theme/ThemeMenu";
 import { GoogleSignInForm } from "@/components/GoogleSignInForm";
 import { normalizeRelativePath } from "@/lib/url";
 import { PolicyLinks } from "@/components/PolicyLinks";
-import { eyebrowClass, humorThemeStyle } from "@/lib/humor-theme";
+import { eyebrowClass } from "@/lib/humor-theme";
 
 export default async function LoginPage({
   searchParams,
@@ -15,7 +15,6 @@ export default async function LoginPage({
 
   return (
     <div
-      style={humorThemeStyle}
       className="crackd-login-page relative flex h-[100svh] flex-col overflow-hidden px-0 text-[var(--foreground)]"
     >
       <main className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col overflow-y-auto overscroll-contain px-5 pt-12 pb-24 sm:px-8">
