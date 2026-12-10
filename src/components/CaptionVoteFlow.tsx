@@ -1,9 +1,11 @@
 "use client";
 
+import { ArrowLeftIcon } from "@heroicons/react/24/outline";
 import { HeartIcon as HeartOutlineIcon } from "@heroicons/react/24/outline";
 import { HeartIcon as HeartSolidIcon } from "@heroicons/react/24/solid";
 import { HandThumbDownIcon as HandThumbDownOutlineIcon } from "@heroicons/react/24/outline";
 import { HandThumbDownIcon as HandThumbDownSolidIcon } from "@heroicons/react/24/solid";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -11,7 +13,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { endStudy, startStudy } from "@/app/study/actions";
+import { endStudy, saveStudyProgress, startStudy } from "@/app/study/actions";
 import type { StudyParticipation } from "@/lib/study-participation";
 import type { StudyStats } from "@/lib/study-stats";
 import { CompletedStudy } from "@/components/CompletedStudy";
@@ -264,6 +266,7 @@ export function CaptionVoteFlow({
   initialNextOffset,
   initialTotalCaptionCount,
   initialParticipation,
+  initialResumeIndex,
   reservedTopPx = 0,
   studyId,
   onPendingChange,
@@ -274,10 +277,12 @@ export function CaptionVoteFlow({
   initialNextOffset: number | null;
   initialTotalCaptionCount: number;
   initialParticipation: StudyParticipation | null;
+  initialResumeIndex: number | null;
   reservedTopPx?: number;
   studyId?: number | null;
   onPendingChange?: (count: number) => void;
 }) {
+  const router = useRouter();
   const [voteBarGutterPx, setVoteBarGutterPx] = useState(
     DEFAULT_VOTE_BAR_GUTTER_PX
   );
@@ -300,6 +305,7 @@ export function CaptionVoteFlow({
     useState(false);
   const [isCompletionPageVisible, setIsCompletionPageVisible] = useState(false);
   const [isWaitingForAutoAdvance, setIsWaitingForAutoAdvance] = useState(false);
+  const [isExitingStudy, setIsExitingStudy] = useState(false);
   const [sessionStudyStats, setSessionStudyStats] =
     useState<SessionStudyStatsState>(() => createEmptySessionStudyStats());
   const [voteChoices, setVoteChoices] = useState<Record<string, VoteChoice>>(
@@ -315,6 +321,7 @@ export function CaptionVoteFlow({
     isCaptionTimerActive() ? getNowMs() : null
   );
   const currentIndexRef = useRef(0);
+  const progressSaveChainRef = useRef(Promise.resolve());
   const touchGestureRef = useRef<TouchGestureState>({
     active: false,
     startX: 0,
@@ -473,6 +480,57 @@ export function CaptionVoteFlow({
     .slice(currentIndex + 1, currentIndex + 6)
     .map((caption) => caption.imageSrc)
     .filter((url): url is string => Boolean(url));
+
+  const queueStudyProgressSave = useCallback(
+    (caption: CaptionForVote | undefined) => {
+      const mappingId = caption?.studyCaptionMappingId;
+      if (!studyId || typeof mappingId !== "number") {
+        return Promise.resolve(false);
+      }
+
+      const save = progressSaveChainRef.current.then(async () => {
+        try {
+          const result = await saveStudyProgress(studyId, mappingId);
+          if (!result.success) {
+            setError(result.error);
+            return false;
+          }
+          setError((currentError) =>
+            currentError === "We couldn't save your place in the study. Please try again."
+              ? null
+              : currentError
+          );
+          return true;
+        } catch (err) {
+          console.error("[CaptionVoteFlow] save study progress failed", err);
+          setError("We couldn't save your place in the study. Please try again.");
+          return false;
+        }
+      });
+      progressSaveChainRef.current = save.then(() => undefined);
+      return save;
+    },
+    [studyId]
+  );
+
+  useEffect(() => {
+    if (
+      !participation?.started_at ||
+      participation.ended_at ||
+      isStartPageVisible ||
+      !current
+    ) {
+      return;
+    }
+
+    void queueStudyProgressSave(current);
+  }, [
+    current,
+    isStartPageVisible,
+    participation?.ended_at,
+    participation?.started_at,
+    queueStudyProgressSave,
+  ]);
 
   const getVoteSessionId = useCallback(() => {
     if (voteSessionIdRef.current) {
@@ -824,6 +882,12 @@ export function CaptionVoteFlow({
   const handleStartStudy = useCallback(async () => {
     if (participationPendingRef.current || !studyId) return;
     if (participation?.started_at && !participation.ended_at) {
+      if (initialResumeIndex === null || initialResumeIndex < 0) {
+        setIsCompletionPageVisible(true);
+      } else {
+        currentIndexRef.current = initialResumeIndex;
+        setCurrentIndex(initialResumeIndex);
+      }
       setCaptionFlipDirection("forward");
       setIsStartPageVisible(false);
       return;
@@ -847,7 +911,7 @@ export function CaptionVoteFlow({
       participationPendingRef.current = false;
       setParticipationPending(false);
     }
-  }, [participation, studyId]);
+  }, [initialResumeIndex, participation, studyId]);
 
   const handleEndStudy = useCallback(async () => {
     if (
@@ -874,6 +938,34 @@ export function CaptionVoteFlow({
       setParticipationPending(false);
     }
   }, [isShowingCompletionPage, participation?.ended_at, pendingCount, sessionStudyStats, studyId]);
+
+  const handleExitStudy = useCallback(async () => {
+    if (isExitingStudy || participationPendingRef.current || pendingCount > 0) {
+      return;
+    }
+
+    setIsExitingStudy(true);
+    if (
+      participation?.started_at &&
+      !participation.ended_at &&
+      current?.studyCaptionMappingId
+    ) {
+      const saved = await queueStudyProgressSave(current);
+      if (!saved) {
+        setIsExitingStudy(false);
+        return;
+      }
+    }
+    router.push("/");
+  }, [
+    current,
+    isExitingStudy,
+    participation?.ended_at,
+    participation?.started_at,
+    pendingCount,
+    queueStudyProgressSave,
+    router,
+  ]);
 
   const navigateToRelativeCaption = useCallback(
     (offset: -1 | 1, inputMethod: VoteInputMethod) => {
@@ -1377,18 +1469,34 @@ export function CaptionVoteFlow({
 
   if (!current && !isShowingCompletionPage) {
     return (
-      <div
-        id="vote-empty-state"
-        className="glass-panel rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-6 text-[var(--foreground)] shadow-inner"
-      >
-        <p className="text-lg font-semibold">You&apos;re all caught up</p>
-        <p className="text-sm text-[var(--soft)]">
-          We&apos;ll surface new in-study captions here as soon as they&apos;re
-          ready.
-        </p>
-        {pendingCount > 0 ? (
-          <p className="mt-3 text-xs text-[var(--soft)]">Saving your last vote...</p>
-        ) : null}
+      <div className="relative flex min-h-0 w-full flex-1 items-center justify-center">
+        <div
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-start px-4"
+          style={{
+            paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)",
+          }}
+        >
+          <div className="pointer-events-auto">
+            <ExitStudyButton
+              onExit={handleExitStudy}
+              pending={isExitingStudy}
+              disabled={participationPending || pendingCount > 0}
+            />
+          </div>
+        </div>
+        <div
+          id="vote-empty-state"
+          className="glass-panel rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-muted)] p-6 text-[var(--foreground)] shadow-inner"
+        >
+          <p className="text-lg font-semibold">You&apos;re all caught up</p>
+          <p className="text-sm text-[var(--soft)]">
+            We&apos;ll surface new in-study captions here as soon as they&apos;re
+            ready.
+          </p>
+          {pendingCount > 0 ? (
+            <p className="mt-3 text-xs text-[var(--soft)]">Saving your last vote...</p>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -1450,7 +1558,10 @@ export function CaptionVoteFlow({
           {shouldShowVoteBar ? (
             <VoteButtonBar
               captionProgressLabel={captionProgressLabel}
+              exitDisabled={participationPending || pendingCount > 0}
+              exitPending={isExitingStudy}
               isPending={isCurrentVoteSaving}
+              onExitStudy={handleExitStudy}
               selectedChoice={currentVoteChoice}
               onVote={handleCaptionVote}
             />
@@ -1458,10 +1569,53 @@ export function CaptionVoteFlow({
         </>
       )}
       {shouldShowCaptionProgress && !shouldShowVoteBar && captionProgressLabel ? (
-        <CaptionProgressIndicator label={captionProgressLabel} />
+        <CaptionProgressIndicator
+          exitDisabled={participationPending || pendingCount > 0}
+          exitPending={isExitingStudy}
+          label={captionProgressLabel}
+          onExitStudy={handleExitStudy}
+        />
+      ) : null}
+      {!shouldShowVoteBar && !shouldShowCaptionProgress ? (
+        <div
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-start px-4"
+          style={{
+            paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)",
+          }}
+        >
+          <div className="pointer-events-auto">
+            <ExitStudyButton
+              onExit={handleExitStudy}
+              pending={isExitingStudy}
+              disabled={participationPending || pendingCount > 0}
+            />
+          </div>
+        </div>
       ) : null}
       {isWheelNavigationOverlayVisible ? <WheelNavigationOverlay /> : null}
     </div>
+  );
+}
+
+function ExitStudyButton({
+  disabled,
+  onExit,
+  pending,
+}: {
+  disabled: boolean;
+  onExit: () => void;
+  pending: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onExit}
+      disabled={disabled || pending}
+      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--panel-border)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs font-semibold text-[var(--foreground)] shadow-sm transition hover:border-[var(--accent)] hover:text-[var(--accent-strong)] disabled:cursor-wait disabled:opacity-60 sm:gap-2 sm:px-4 sm:py-2 sm:text-sm"
+    >
+      <ArrowLeftIcon aria-hidden className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+      {pending ? "Saving…" : "Exit study"}
+    </button>
   );
 }
 
@@ -1633,12 +1787,18 @@ function CaptionActionRow({
 
 function VoteButtonBar({
   captionProgressLabel,
+  exitDisabled,
+  exitPending,
   isPending,
+  onExitStudy,
   onVote,
   selectedChoice,
 }: {
   captionProgressLabel: string | null;
+  exitDisabled: boolean;
+  exitPending: boolean;
   isPending: boolean;
+  onExitStudy: () => void;
   onVote: (value: VoteChoice) => void;
   selectedChoice: VoteChoice | null;
 }) {
@@ -1655,11 +1815,18 @@ function VoteButtonBar({
         className="mx-auto w-full max-w-xl px-4 sm:max-w-2xl sm:px-6 lg:max-w-3xl lg:px-0"
       >
         <div className="pointer-events-auto mx-auto flex w-full max-w-md flex-col items-center gap-2 rounded-[28px] border border-[var(--panel-border)] bg-[var(--vote-panel-surface)] px-4 py-3 shadow-[var(--vote-panel-shadow)] backdrop-blur-xl sm:px-5 sm:py-3.5">
-          {captionProgressLabel ? (
-            <p className="text-sm font-semibold tabular-nums text-[var(--foreground)]/88">
-              {captionProgressLabel}
-            </p>
-          ) : null}
+          <div className="flex w-full items-center justify-between gap-2">
+            <ExitStudyButton
+              disabled={exitDisabled}
+              onExit={onExitStudy}
+              pending={exitPending}
+            />
+            {captionProgressLabel ? (
+              <p className="text-sm font-semibold tabular-nums text-[var(--foreground)]/88">
+                {captionProgressLabel}
+              </p>
+            ) : null}
+          </div>
           <VoteChoiceButtons
             isPending={isPending}
             onVote={onVote}
@@ -1672,20 +1839,35 @@ function VoteButtonBar({
 }
 
 function CaptionProgressIndicator({
+  exitDisabled,
+  exitPending,
   label,
+  onExitStudy,
 }: {
+  exitDisabled: boolean;
+  exitPending: boolean;
   label: string;
+  onExitStudy: () => void;
 }) {
   return (
     <div
       id="caption-progress-indicator"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-center justify-start px-4"
       style={{
         paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)",
       }}
-      aria-hidden
     >
-      <div className="glass-panel rounded-full border border-[var(--panel-border)] bg-[var(--vote-panel-surface)] px-4 py-2 shadow-[var(--vote-panel-shadow)] backdrop-blur-xl">
+      <div className="pointer-events-auto">
+        <ExitStudyButton
+          disabled={exitDisabled}
+          onExit={onExitStudy}
+          pending={exitPending}
+        />
+      </div>
+      <div
+        className="glass-panel pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-full border border-[var(--panel-border)] bg-[var(--vote-panel-surface)] px-4 py-2 shadow-[var(--vote-panel-shadow)] backdrop-blur-xl"
+        aria-hidden
+      >
         <p className="text-sm font-semibold tabular-nums text-[var(--foreground)]/88">
           {label}
         </p>

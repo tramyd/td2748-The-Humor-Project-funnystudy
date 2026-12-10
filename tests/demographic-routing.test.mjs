@@ -30,11 +30,14 @@ function loadModule(path, imports = {}) {
 const settingsModule = loadModule("src/lib/account-settings.ts");
 const skips = loadModule("src/lib/demographic-skips.ts");
 const urls = loadModule("src/lib/url.ts");
+const humorThemeModule = loadModule("src/lib/humor-theme.ts");
 const captionOrderModule = loadModule("src/lib/study-caption-order.ts");
 const captionVoteModule = loadModule("src/lib/caption-votes.ts");
+const studyResumeModule = loadModule("src/lib/study-resume.ts");
 const studiesModule = loadModule("src/lib/studies.ts", {
   "@/lib/study-caption-order": captionOrderModule,
   "@/lib/caption-votes": captionVoteModule,
+  "@/lib/study-resume": studyResumeModule,
 });
 const participationModule = loadModule("src/lib/study-participation.ts");
 const statsModule = loadModule("src/lib/study-stats.ts");
@@ -129,11 +132,13 @@ function createCaptionScenario(count = 1205) {
   });
   return {
     client, mappings, requests, actions,
+    setVotes(votes) { tables.study_caption_vote_events = votes; },
     fail(table) { failTable = table; },
     signOut() { signedIn = false; },
-    initial() {
+    initial(options = {}) {
       return studiesModule.fetchInitialActiveStudyCaptions(client, profileId, {
         includePrivateStudies: true, studyId: 1,
+        ...options,
       });
     },
     next(captionIds, studyId = 1) {
@@ -200,6 +205,86 @@ test("randomized batch loading stays scoped and keeps its snapshot when mappings
   assert.deepEqual((await scenario.next(remaining)).captions, []);
 });
 
+test("resuming an active study loads through the saved caption order to its first unanswered caption", async () => {
+  const scenario = createCaptionScenario(65);
+  const seed = "participant-a:study-1";
+  const order = captionOrderModule.shuffleStudyCaptionIds(
+    scenario.mappings.map((mapping) => mapping.caption_id),
+    seed
+  );
+  const unansweredId = order[63];
+  const unansweredMapping = scenario.mappings.find(
+    (mapping) => mapping.caption_id === unansweredId
+  );
+  scenario.setVotes(
+    scenario.mappings
+      .filter((mapping) => mapping.id !== unansweredMapping.id)
+      .map((mapping) => ({
+        id: mapping.id,
+        profile_id: profileId,
+        study_caption_mapping_id: mapping.id,
+        vote_value: "funny",
+      }))
+  );
+
+  const result = await scenario.initial({
+    minimumCount: 60,
+    resumeAtFirstUnvoted: true,
+    shuffleSeed: seed,
+  });
+
+  assert.equal(result.error, null);
+  assert.equal(
+    result.captions.findIndex(
+      (caption) => caption.study_caption_mapping_id === unansweredMapping.id
+    ),
+    63
+  );
+  assert.deepEqual(
+    result.captions.map((caption) => caption.id),
+    order
+  );
+});
+
+test("a saved caption position takes precedence over earlier unanswered questions", async () => {
+  const scenario = createCaptionScenario(65);
+  const seed = "participant-a:study-1";
+  const order = captionOrderModule.shuffleStudyCaptionIds(
+    scenario.mappings.map((mapping) => mapping.caption_id),
+    seed
+  );
+  const savedCaptionId = order[63];
+  const earlyUnansweredId = order[5];
+  const savedMapping = scenario.mappings.find(
+    (mapping) => mapping.caption_id === savedCaptionId
+  );
+  scenario.setVotes(
+    scenario.mappings
+      .filter((mapping) => mapping.caption_id !== earlyUnansweredId)
+      .map((mapping) => ({
+        id: mapping.id,
+        profile_id: profileId,
+        study_caption_mapping_id: mapping.id,
+        vote_value: "funny",
+      }))
+  );
+
+  const result = await scenario.initial({
+    minimumCount: 60,
+    resumeAtFirstUnvoted: true,
+    resumeMappingId: savedMapping.id,
+    shuffleSeed: seed,
+  });
+
+  assert.equal(result.error, null);
+  assert.equal(
+    result.captions.findIndex(
+      (caption) => caption.study_caption_mapping_id === savedMapping.id
+    ),
+    63
+  );
+});
+
 test("empty and small shuffled studies terminate, and load failures remain errors", async (t) => {
   const empty = await createCaptionScenario(0).initial();
   assert.deepEqual(empty, { captionOrder: [], captions: [], error: null, nextOffset: null });
@@ -249,6 +334,8 @@ function createScenario({
   const rows = {
     studies,
     study_participations: participations,
+    study_caption_vote_events: [],
+    study_caption_navigation_events: [],
     profiles: [{ id: profileId, first_name: "Test", last_name: "Participant", is_superadmin: false, notify_new_study_email: false, notify_new_study_sms: false, notify_new_study_phone_call: false, ...notificationPreferences }],
     demographic_questions: [{ id: 1, question: "First question" }, { id: 2, question: "Second question" }],
     demographic_answers: [{ id: 1, answer: "First answer" }, { id: 2, answer: "Second answer" }],
@@ -318,6 +405,7 @@ function createScenario({
           return query;
         },
         order: (key) => { orderBy = key; return query; },
+        range: () => query,
         single: async () => ({ ...result(), data: result().data?.[0] ?? null }),
         maybeSingle: async () => ({ ...result(), data: result().data?.[0] ?? null }),
         then: (resolve, reject) => Promise.resolve(result()).then(resolve, reject),
@@ -331,14 +419,17 @@ function createScenario({
     "next/server": { NextResponse: { redirect: (url, status) => ({ url, status, cookies: { set() {} } }) } },
     "@/lib/supabase/server": { createClient: async () => client },
     "@/lib/study-participation": participationModule,
+    "@/lib/study-resume": studyResumeModule,
     "@/lib/url": urls,
     "@/lib/account-settings": settingsModule,
+    "@/lib/humor-theme": humorThemeModule,
     "@/lib/demographic-skips": skips,
     "@/app/profile-actions": { signOut: async () => {} },
     "@/components/AccountMenu": { AccountMenu: NullComponent },
     "@/components/HomeTabs": loadModule("src/components/HomeTabs.tsx"),
     "@/components/StudyInformationContent": loadModule("src/components/StudyInformationContent.tsx", {
       "@/components/StudyQuestionForm": loadModule("src/components/StudyQuestionForm.tsx"),
+      "@/lib/humor-theme": humorThemeModule,
     }),
     "@/components/LocalDateTime": loadModule("src/components/LocalDateTime.tsx"),
     "@/components/StudyQuestionForm": loadModule("src/components/StudyQuestionForm.tsx"),

@@ -17,6 +17,7 @@ export function CaptionVoteSection({
   initialNextOffset,
   initialTotalCaptionCount,
   initialParticipation,
+  initialResumeIndex,
   participationLoadError = false,
   loadError,
   reservedTopPx = 0,
@@ -28,6 +29,7 @@ export function CaptionVoteSection({
   initialNextOffset: number | null;
   initialTotalCaptionCount: number;
   initialParticipation: StudyParticipation | null;
+  initialResumeIndex: number | null;
   participationLoadError?: boolean;
   loadError: boolean;
   reservedTopPx?: number;
@@ -36,7 +38,7 @@ export function CaptionVoteSection({
   const [isCompactHeight, setIsCompactHeight] = useState(false);
   // Server-action revalidation must not replace an active run with the revisit
   // screen or reset its caption queue. A new route entry gets a fresh snapshot.
-  const [entry] = useState({ captionOrder, captions, initialParticipation, initialNextOffset, initialTotalCaptionCount });
+  const [entry] = useState({ captionOrder, captions, initialParticipation, initialNextOffset, initialTotalCaptionCount, initialResumeIndex });
   const hasCaptions = entry.captions.length > 0;
   const showLoadErrorBanner = loadError && hasCaptions;
   const showLoadErrorState = loadError && !hasCaptions;
@@ -119,6 +121,7 @@ export function CaptionVoteSection({
             initialNextOffset={entry.initialNextOffset}
             initialTotalCaptionCount={entry.initialTotalCaptionCount}
             initialParticipation={entry.initialParticipation}
+            initialResumeIndex={entry.initialResumeIndex}
             reservedTopPx={reservedTopPx}
             studyId={studyId}
           />

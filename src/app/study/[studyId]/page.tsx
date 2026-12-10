@@ -11,9 +11,11 @@ import { PrivateStudyDisclaimer } from "@/components/PrivateStudyDisclaimer";
 import { StudyEasterEgg } from "@/components/StudyEasterEgg";
 import { resolveStudyCaptionImageUrl } from "@/lib/caption-images";
 import {
+  fetchMostRecentStudyCaptionMappingId,
   fetchInitialActiveStudyCaptions,
   resolveNumericStudy,
 } from "@/lib/studies";
+import { findStudyResumeIndex } from "@/lib/study-resume";
 import { createClient } from "@/lib/supabase/server";
 import {
   fetchStudyParticipations,
@@ -127,6 +129,25 @@ export default async function NumericStudyPage({
   const displayName = fullName || user.email || "your account";
   const skipCaptions =
     Boolean(participationError) || isStudyCompleted(participation);
+  const shouldResumeStudy = Boolean(
+    participation?.started_at && !participation.ended_at && !participationError
+  );
+  let resumeMappingId = participation?.current_caption_mapping_id ?? null;
+  if (shouldResumeStudy && resumeMappingId === null) {
+    const recentProgress = await fetchMostRecentStudyCaptionMappingId(
+      supabase,
+      user.id,
+      studyResult.study.id
+    );
+    if (recentProgress.error) {
+      console.error(
+        "[NumericStudyPage] load recent study progress failed",
+        recentProgress.error
+      );
+    } else {
+      resumeMappingId = recentProgress.mappingId;
+    }
+  }
   const {
     captionOrder,
     captions: initialCaptions,
@@ -137,8 +158,18 @@ export default async function NumericStudyPage({
     : await fetchInitialActiveStudyCaptions(supabase, user.id, {
         includePrivateStudies: true,
         now: studyNow,
+        resumeAtFirstUnvoted: shouldResumeStudy,
+        resumeMappingId,
+        shuffleSeed: `${user.id}:${studyResult.study.id}`,
         studyId: studyResult.study.id,
       });
+  const initialResumeIndex =
+    participation?.started_at && !participation.ended_at && !skipCaptions
+      ? findStudyResumeIndex(
+          initialCaptions,
+          resumeMappingId
+        )
+      : null;
 
   const captionsForVote: CaptionForVote[] = initialCaptions.map((caption) => ({
     id: caption.id,
@@ -160,7 +191,6 @@ export default async function NumericStudyPage({
       {studyResult.study.is_private === true ? (
         <PrivateStudyDisclaimer key={`${user.id}:${studyResult.study.id}`} />
       ) : null}
-      <StudyNavigation />
       <div
         id="numeric-study-content"
         className="relative mx-auto flex w-full max-w-6xl flex-1 min-h-0 flex-col items-stretch"
@@ -174,6 +204,7 @@ export default async function NumericStudyPage({
           initialTotalCaptionCount={captionOrder.length}
           loadError={!!activeStudyError}
           initialParticipation={participation}
+          initialResumeIndex={initialResumeIndex}
           participationLoadError={!!participationError}
           reservedTopPx={56}
           studyId={studyResult.study.id}

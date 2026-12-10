@@ -30,7 +30,7 @@ export async function fetchStudyParticipations(
 
   const { data, error } = await supabase
     .from("study_participations")
-    .select("profile_id, study_id, started_at, ended_at, completion_stats")
+    .select("profile_id, study_id, started_at, ended_at, completion_stats, current_caption_mapping_id")
     .eq("profile_id", profileId)
     .in("study_id", studyIds);
 

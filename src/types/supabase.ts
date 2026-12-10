@@ -3660,6 +3660,7 @@ export type Database = {
       study_participations: {
         Row: {
           completion_stats: Json | null
+          current_caption_mapping_id: number | null
           ended_at: string | null
           profile_id: string
           started_at: string
@@ -3667,6 +3668,7 @@ export type Database = {
         }
         Insert: {
           completion_stats?: Json | null
+          current_caption_mapping_id?: number | null
           ended_at?: string | null
           profile_id: string
           started_at?: string
@@ -3674,12 +3676,20 @@ export type Database = {
         }
         Update: {
           completion_stats?: Json | null
+          current_caption_mapping_id?: number | null
           ended_at?: string | null
           profile_id?: string
           started_at?: string
           study_id?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "study_participations_current_caption_mapping_id_fkey"
+            columns: ["current_caption_mapping_id"]
+            isOneToOne: false
+            referencedRelation: "study_caption_mappings"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "study_participations_profile_id_fkey"
             columns: ["profile_id"]
@@ -4609,6 +4619,7 @@ export type Database = {
             Args: { p_study_id: number }
             Returns: {
               completion_stats: Json | null
+              current_caption_mapping_id: number | null
               ended_at: string | null
               profile_id: string
               started_at: string
@@ -4625,6 +4636,7 @@ export type Database = {
             Args: { p_completion_stats: Json; p_study_id: number }
             Returns: {
               completion_stats: Json | null
+              current_caption_mapping_id: number | null
               ended_at: string | null
               profile_id: string
               started_at: string
@@ -4641,6 +4653,27 @@ export type Database = {
         Args: { p_study_id: number }
         Returns: {
           completion_stats: Json | null
+          current_caption_mapping_id: number | null
+          ended_at: string | null
+          profile_id: string
+          started_at: string
+          study_id: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "study_participations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_study_progress: {
+        Args: {
+          p_study_caption_mapping_id: number
+          p_study_id: number
+        }
+        Returns: {
+          completion_stats: Json | null
+          current_caption_mapping_id: number | null
           ended_at: string | null
           profile_id: string
           started_at: string

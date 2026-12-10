@@ -46,6 +46,43 @@ export async function startStudy(studyId: number): Promise<StudyParticipationRes
   return recordParticipation(studyId, "start_study");
 }
 
+export async function saveStudyProgress(
+  studyId: number,
+  studyCaptionMappingId: number
+): Promise<{ success: true } | { success: false; error: string }> {
+  if (
+    !Number.isSafeInteger(studyId) ||
+    studyId <= 0 ||
+    !Number.isSafeInteger(studyCaptionMappingId) ||
+    studyCaptionMappingId <= 0
+  ) {
+    return { success: false, error: "Invalid study progress." };
+  }
+
+  const supabase = await createClient({ allowCookieWrite: true });
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { success: false, error: "Please sign in to continue." };
+
+  const { data, error } = await supabase
+    .rpc("save_study_progress", {
+      p_study_caption_mapping_id: studyCaptionMappingId,
+      p_study_id: studyId,
+    })
+    .single();
+
+  if (error || !data) {
+    console.error("[saveStudyProgress] save study progress failed", error);
+    return {
+      success: false,
+      error: "We couldn't save your place in the study. Please try again.",
+    };
+  }
+
+  return { success: true };
+}
+
 export async function endStudy(studyId: number, stats: StudyStats): Promise<StudyParticipationResult> {
   const validatedStats = parseStudyStats(stats);
   if (!validatedStats) return { success: false, error: "We couldn't save your study stats. Please refresh and try again." };

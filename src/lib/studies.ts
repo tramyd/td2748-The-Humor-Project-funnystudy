@@ -4,6 +4,7 @@ import {
   mapStudyVoteToCaptionVote,
   type StudyVoteValue,
 } from "@/lib/caption-votes";
+import { findStudyResumeIndex } from "@/lib/study-resume";
 import type { Tables } from "@/types/supabase";
 
 const INITIAL_ACTIVE_STUDY_CAPTION_COUNT = 60;
@@ -269,6 +270,59 @@ export async function fetchStudyCardSummaries(
   });
 
   return { error: null, summaries };
+}
+
+export async function fetchMostRecentStudyCaptionMappingId(
+  supabase: SupabaseClient,
+  profileId: string,
+  studyId: number
+): Promise<{ error: PostgrestError | null; mappingId: number | null }> {
+  const [voteResult, navigationResult] = await Promise.all([
+    supabase
+      .from("study_caption_vote_events")
+      .select("study_caption_mapping_id, created_datetime_utc, study_caption_mappings!inner(study_id)")
+      .eq("profile_id", profileId)
+      .eq("study_caption_mappings.study_id", studyId)
+      .order("created_datetime_utc", { ascending: false })
+      .range(0, 0),
+    supabase
+      .from("study_caption_navigation_events")
+      .select("study_caption_mapping_id, created_datetime_utc, study_caption_mappings!inner(study_id)")
+      .eq("profile_id", profileId)
+      .eq("study_caption_mappings.study_id", studyId)
+      .order("created_datetime_utc", { ascending: false })
+      .range(0, 0),
+  ]);
+
+  if (voteResult.error) {
+    return { error: voteResult.error, mappingId: null };
+  }
+  if (navigationResult.error) {
+    return { error: navigationResult.error, mappingId: null };
+  }
+
+  const recentEvents = [
+    ...(voteResult.data ?? []).map((event) => ({
+      createdAt: event.created_datetime_utc,
+      mappingId: event.study_caption_mapping_id,
+    })),
+    ...(navigationResult.data ?? []).map((event) => ({
+      createdAt: event.created_datetime_utc,
+      mappingId: event.study_caption_mapping_id,
+    })),
+  ].filter(
+    (event): event is { createdAt: string; mappingId: number } =>
+      typeof event.mappingId === "number"
+  );
+  const mostRecentEvent = recentEvents.reduce<
+    (typeof recentEvents)[number] | null
+  >(
+    (latest, event) =>
+      !latest || event.createdAt > latest.createdAt ? event : latest,
+    null
+  );
+
+  return { error: null, mappingId: mostRecentEvent?.mappingId ?? null };
 }
 
 async function fetchSavedCaptionIdsForProfile(
@@ -630,11 +684,17 @@ export async function fetchInitialActiveStudyCaptions(
     includePrivateStudies = false,
     minimumCount = INITIAL_ACTIVE_STUDY_CAPTION_COUNT,
     now = new Date(),
+    resumeAtFirstUnvoted = false,
+    resumeMappingId = null,
+    shuffleSeed,
     studyId = null,
   }: {
     includePrivateStudies?: boolean;
     minimumCount?: number;
     now?: Date;
+    resumeAtFirstUnvoted?: boolean;
+    resumeMappingId?: number | null;
+    shuffleSeed?: string;
     studyId?: number | null;
   } = {}
 ): Promise<{
@@ -655,16 +715,35 @@ export async function fetchInitialActiveStudyCaptions(
     return { captionOrder: [], captions: [], error, nextOffset: null };
   }
 
-  // Shuffle the entire lightweight ID list once, before fetching any content.
-  // Later batches use this snapshot even if mappings change during the run.
-  const captionOrder = shuffleStudyCaptionIds(ids);
+  // Keep each participant's order stable so an in-progress study can resume.
+  const captionOrder = shuffleStudyCaptionIds(ids, shuffleSeed);
   const captions: ViewerActiveStudyCaption[] = [];
   let nextOffset: number | null = captionOrder.length ? 0 : null;
+  const shouldFindResumePoint = resumeAtFirstUnvoted || resumeMappingId !== null;
 
-  while (nextOffset !== null && captions.length < normalizedMinimumCount) {
+  const hasResumePoint = () => {
+    if (resumeMappingId !== null) {
+      return captions.some(
+        (caption) => caption.study_caption_mapping_id === resumeMappingId
+      );
+    }
+
+    return resumeAtFirstUnvoted && findStudyResumeIndex(captions, null) >= 0;
+  };
+
+  while (
+    nextOffset !== null &&
+    (captions.length < normalizedMinimumCount ||
+      (shouldFindResumePoint && !hasResumePoint()))
+  ) {
+    const remainingMinimumCount = normalizedMinimumCount - captions.length;
+    const batchSize =
+      remainingMinimumCount > 0
+        ? Math.min(STUDY_CAPTION_BATCH_SIZE, remainingMinimumCount)
+        : STUDY_CAPTION_BATCH_SIZE;
     const batchIds = captionOrder.slice(
       nextOffset,
-      nextOffset + Math.min(STUDY_CAPTION_BATCH_SIZE, normalizedMinimumCount - captions.length)
+      nextOffset + batchSize
     );
     const page = await fetchActiveStudyCaptionPage(supabase, profileId, {
       captionIds: batchIds,
